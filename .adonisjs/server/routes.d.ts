@@ -5,29 +5,48 @@ type ParamValue = string | number | bigint | boolean
 export type ScannedRoutes = {
   ALL: {
     'home': { paramsTuple?: []; params?: {} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'new_account.store': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'session.store': { paramsTuple?: []; params?: {} }
-    'dashboard': { paramsTuple?: []; params?: {} }
-    'session.destroy': { paramsTuple?: []; params?: {} }
+    'health': { paramsTuple?: []; params?: {} }
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'dashboard': { paramsTuple?: []; params?: {} }
+    'health': { paramsTuple?: []; params?: {} }
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
-    'new_account.create': { paramsTuple?: []; params?: {} }
-    'session.create': { paramsTuple?: []; params?: {} }
-    'dashboard': { paramsTuple?: []; params?: {} }
+    'health': { paramsTuple?: []; params?: {} }
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+  }
+  OPTIONS: {
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
   }
   POST: {
-    'new_account.store': { paramsTuple?: []; params?: {} }
-    'session.store': { paramsTuple?: []; params?: {} }
-    'session.destroy': { paramsTuple?: []; params?: {} }
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+  }
+  PUT: {
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+  }
+  PATCH: {
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+  }
+  DELETE: {
+    'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
   }
 }
 declare module '@adonisjs/core/types/http' {

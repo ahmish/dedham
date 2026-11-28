@@ -45,6 +45,9 @@ jobs:
           cp .env.example .env
           node ace generate:key
 
+      - name: Generate route and controller types
+        run: node ace codegen
+
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

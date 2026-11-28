@@ -29,4 +29,14 @@ router.any('/mcp/:secret', [controllers.Mcp, 'handle']).as('mcp')
 /**
  * The shared meetup page: one link per meetup, for every attendee.
  */
-router.get('/m/:token', [controllers.Meetups, 'show']).as('meetups.show')
+router
+  .group(() => {
+    router.get('/', [controllers.Meetups, 'show']).as('show')
+    router.post('/me', [controllers.Meetups, 'claim']).as('claim')
+    router.post('/me/forget', [controllers.Meetups, 'forget']).as('forget')
+    router.post('/start', [controllers.Meetups, 'setStartingPoint']).as('start')
+    router.get('/places', [controllers.Meetups, 'suggestPlaces']).as('places')
+    router.get('/status', [controllers.Meetups, 'status']).as('status')
+  })
+  .prefix('/m/:token')
+  .as('meetups')

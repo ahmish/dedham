@@ -181,3 +181,55 @@ test.group('get_meetup', (group) => {
     assert.equal(body(result).code, 'not_found')
   })
 })
+
+test.group('Organiser starting point', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('create_meetup can take where the organiser is coming from', async ({ assert }) => {
+    const client = await connect()
+    const created = body(
+      await client.callTool({
+        name: 'create_meetup',
+        arguments: {
+          organiser_name: 'Ahmed Abdalla',
+          invitees: [{ full_name: 'Sara Khan' }, { full_name: 'Dev Patel' }],
+          time: tuesdayAfternoon,
+          organiser_origin: { address: 'North Attleboro', travel_mode: 'driving' },
+        },
+      })
+    )
+    const meetup = body(
+      await client.callTool({ name: 'get_meetup', arguments: { meetup_id: created.meetup_id } })
+    )
+    await client.close()
+
+    assert.deepEqual(meetup.waiting_on, ['Sara Khan', 'Dev Patel'])
+    assert.equal(meetup.your_starting_point, 'North Attleboro, MA, by car')
+  })
+
+  test('an address that cannot be found is reported, and nothing is created', async ({
+    assert,
+  }) => {
+    const client = await connect()
+    const result = await client.callTool({
+      name: 'create_meetup',
+      arguments: {
+        organiser_name: 'Ahmed',
+        invitees: [{ full_name: 'Sara' }],
+        time: tuesdayAfternoon,
+        organiser_origin: { address: 'Atlantis', travel_mode: 'driving' },
+      },
+    })
+    await client.close()
+
+    assert.isTrue(result.isError)
+    assert.equal(body(result).code, 'invalid_input')
+    assert.equal(
+      await Meetup.query()
+        .count('* as total')
+        .first()
+        .then((r) => r?.$extras.total),
+      0
+    )
+  })
+})

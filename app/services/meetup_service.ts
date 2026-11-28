@@ -5,12 +5,30 @@ import env from '#start/env'
 import Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
 import { joinNames, timeLabel } from '#services/meetup_text'
+import type { ResolvedPlace } from '#services/geo/types'
+
+export const TRAVEL_MODES = ['driving', 'transit', 'walking', 'cycling'] as const
+export type TravelMode = (typeof TRAVEL_MODES)[number]
+
+/** "by car", "by transit", "on foot", "by bike" */
+export const TRAVEL_MODE_WORDS: Record<TravelMode, string> = {
+  driving: 'by car',
+  transit: 'by transit',
+  walking: 'on foot',
+  cycling: 'by bike',
+}
+
+export interface StartingPoint {
+  place: ResolvedPlace
+  travelMode: TravelMode
+}
 
 export interface CreateMeetupInput {
   title?: string
   intent: 'coffee'
   organiserName: string
   invitees: { fullName: string }[]
+  organiserStartingPoint?: StartingPoint
   time: {
     timezone: string
     start?: string
@@ -25,8 +43,9 @@ export interface MeetupView {
   status: string
   time_label: string
   link_url: string
-  attendees: { full_name: string; role: string; state: string }[]
+  attendees: { attendee_id: string; full_name: string; role: string; state: string }[]
   waiting_on: string[]
+  everyone_in: boolean
   summary: string
 }
 
@@ -38,7 +57,7 @@ export function linkUrl(meetup: Meetup): string {
   return `${env.get('APP_URL')}/m/${meetup.linkToken}`
 }
 
-function firstName(fullName: string): string {
+export function firstName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0]
 }
 
@@ -60,18 +79,43 @@ export async function createMeetup(input: CreateMeetupInput): Promise<Meetup> {
     })
     await meetup.save()
 
+    const organiserStart = input.organiserStartingPoint
     await meetup.related('attendees').createMany(
       everyone.map((fullName, position) => ({
         fullName,
         role: position === 0 ? 'organiser' : 'guest',
         state: 'invited',
         position,
+        ...(position === 0 && organiserStart ? startingPointColumns(organiserStart) : {}),
       }))
     )
 
     await meetup.load('attendees')
     return meetup
   })
+}
+
+function startingPointColumns({ place, travelMode }: StartingPoint) {
+  return {
+    originLat: place.lat,
+    originLng: place.lng,
+    originLabel: place.label,
+    travelMode,
+    state: 'responded',
+    respondedAt: DateTime.now(),
+  }
+}
+
+/** An attendee says where they're coming from (or changes it). */
+export async function setStartingPoint(attendee: Attendee, start: StartingPoint): Promise<void> {
+  attendee.merge(startingPointColumns(start))
+  await attendee.save()
+}
+
+/** "Cambridge, MA, by transit": only ever shown to the attendee it belongs to. */
+export function startingPointWords(attendee: Attendee): string | null {
+  if (!attendee.originLabel || !attendee.travelMode) return null
+  return `${attendee.originLabel}, ${TRAVEL_MODE_WORDS[attendee.travelMode as TravelMode]}`
 }
 
 export async function findMeetupById(id: string): Promise<Meetup | null> {
@@ -92,6 +136,9 @@ function summaryFor(meetup: Meetup, waiting: string[]): string {
   if (meetup.status === 'planning' && waiting.length > 0) {
     return `Waiting for ${joinNames(waiting.map(firstName))} to add where they're coming from.`
   }
+  if (meetup.status === 'planning') {
+    return "Everyone has said where they're coming from."
+  }
   return `${meetup.title} is ${meetup.status}.`
 }
 
@@ -104,11 +151,13 @@ export function meetupView(meetup: Meetup): MeetupView {
     time_label: timeLabel(meetup),
     link_url: linkUrl(meetup),
     attendees: meetup.attendees.map((attendee) => ({
+      attendee_id: attendee.id,
       full_name: attendee.fullName,
       role: attendee.role,
       state: attendee.state,
     })),
     waiting_on: waiting,
+    everyone_in: waiting.length === 0,
     summary: summaryFor(meetup, waiting),
   }
 }

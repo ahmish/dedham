@@ -2,8 +2,17 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { IANAZone } from 'luxon'
 import { z } from 'zod'
-import { createMeetup, findMeetupById, meetupView } from '#services/meetup_service'
+import {
+  TRAVEL_MODES,
+  createMeetup,
+  findMeetupById,
+  meetupView,
+  startingPointWords,
+  type StartingPoint,
+} from '#services/meetup_service'
 import { joinNames } from '#services/meetup_text'
+import { geo } from '#services/geo/index'
+import { GeoUnavailableError } from '#services/geo/types'
 
 /**
  * The organiser's assistant talks to the service through these tools.
@@ -36,6 +45,51 @@ const time = z
   .strict()
   .refine((t) => Boolean(t.start) !== Boolean(t.window), 'Give exactly one of start or window')
 
+const startingPoint = z
+  .object({
+    travel_mode: z.enum(TRAVEL_MODES),
+    address: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe('Town, neighbourhood or address'),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+  })
+  .strict()
+  .refine(
+    (p) => Boolean(p.address) !== (p.latitude !== undefined && p.longitude !== undefined),
+    'Give either an address or both latitude and longitude'
+  )
+
+type StartingPointInput = z.infer<typeof startingPoint>
+
+/** Turns the assistant's structured starting point into a place, or explains why not. */
+async function resolveStartingPoint(
+  input: StartingPointInput
+): Promise<StartingPoint | CallToolResult> {
+  try {
+    if (input.address) {
+      const place = await geo().resolveAddress(input.address)
+      if (!place) return failure('invalid_input', `Couldn't find "${input.address}".`)
+      return { place, travelMode: input.travel_mode }
+    }
+    const lat = input.latitude!
+    const lng = input.longitude!
+    return {
+      place: { lat, lng, label: await geo().labelFor(lat, lng) },
+      travelMode: input.travel_mode,
+    }
+  } catch (error) {
+    if (error instanceof GeoUnavailableError) {
+      return failure('provider_unavailable', 'Address lookup is unavailable right now.')
+    }
+    throw error
+  }
+}
+
 function result(data: object): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] }
 }
@@ -65,10 +119,24 @@ export function buildMcpServer(): McpServer {
           .max(24)
           .describe('The people invited, not including the organiser'),
         time,
+        organiser_origin: startingPoint
+          .optional()
+          .describe(
+            "Where the organiser is coming from and how they'll travel. Ask them if you can't tell; " +
+              'without it they add it on the shared page.'
+          ),
       },
     },
     async (input) => {
+      let organiserStartingPoint: StartingPoint | undefined
+      if (input.organiser_origin) {
+        const resolved = await resolveStartingPoint(input.organiser_origin)
+        if ('content' in resolved) return resolved
+        organiserStartingPoint = resolved
+      }
+
       const meetup = await createMeetup({
+        organiserStartingPoint,
         intent: input.intent,
         title: input.title,
         organiserName: input.organiser_name,
@@ -96,7 +164,12 @@ export function buildMcpServer(): McpServer {
     async ({ meetup_id: meetupId }) => {
       const meetup = await findMeetupById(meetupId)
       if (!meetup) return failure('not_found', 'No meetup with that id.')
-      return result(meetupView(meetup))
+      const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser')
+      return result({
+        ...meetupView(meetup),
+        // The caller is the organiser's assistant, so their own starting point is theirs to see.
+        your_starting_point: organiser ? startingPointWords(organiser) : null,
+      })
     }
   )
 

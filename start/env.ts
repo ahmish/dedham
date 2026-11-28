@@ -31,4 +31,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   // MCP: secret path segment for the organiser's assistant (/mcp/<secret>).
   // Unset disables the endpoint.
   MCP_SECRET: Env.schema.secret.optional(),
+
+  // Maps: Google when a key is set, otherwise a fake with a few demo towns.
+  GEO_PROVIDER: Env.schema.enum.optional(['google', 'fake'] as const),
+  GOOGLE_MAPS_API_KEY: Env.schema.secret.optional(),
 })

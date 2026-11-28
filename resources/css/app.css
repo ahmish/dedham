@@ -1023,3 +1023,138 @@ input {
   font-size: 0.85rem;
   color: var(--subtle);
 }
+
+[x-cloak] {
+  display: none !important;
+}
+
+/* Shared meetup page: respond */
+.meetup__panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--paper);
+}
+.meetup__panel--done {
+  padding: 14px 18px;
+}
+.meetup__panel-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+.meetup__hint {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.meetup__choices,
+.meetup__form,
+.meetup__where {
+  display: grid;
+  gap: 10px;
+}
+.meetup__modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.meetup__modes legend {
+  margin-bottom: 6px;
+}
+.meetup__mode {
+  position: relative;
+}
+.meetup__mode input {
+  position: absolute;
+  opacity: 0;
+}
+.meetup__mode span {
+  display: block;
+  padding: 9px 0;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  cursor: pointer;
+}
+.meetup__mode input:checked + span {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.meetup__mode input:focus-visible + span {
+  outline: 2px solid var(--ring);
+}
+.meetup__or {
+  text-align: center;
+}
+.meetup__search {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.meetup__suggestions {
+  list-style: none;
+  margin: -4px 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--card);
+  overflow: hidden;
+}
+.meetup__suggestions button {
+  display: grid;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.meetup__suggestions li:last-child button {
+  border-bottom: 0;
+}
+.meetup__suggestion-sub {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.meetup__chosen {
+  margin: 0;
+  font-weight: 500;
+}
+.meetup__error {
+  margin: 0;
+  color: #b42318;
+}
+.meetup__mine {
+  margin: 0;
+}
+.meetup__link {
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.meetup__not-me {
+  justify-self: center;
+}
+.meetup__next strong {
+  color: var(--ok);
+}

@@ -1,0 +1,184 @@
+import { test } from '@japa/runner'
+import testUtils from '@adonisjs/core/services/test_utils'
+import Attendee from '#models/attendee'
+import type Meetup from '#models/meetup'
+import { createMeetup } from '#services/meetup_service'
+
+async function demoMeetup() {
+  return createMeetup({
+    intent: 'coffee',
+    organiserName: 'Ahmed Abdalla',
+    invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
+    time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+  })
+}
+
+function person(meetup: Meetup, fullName: string) {
+  return meetup.attendees.find((attendee) => attendee.fullName === fullName)!
+}
+
+const cookieFor = (meetup: Meetup) => `me_${meetup.id}`
+
+test.group('Picking who you are', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('a first visit asks which attendee you are', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const response = await client.get(`/m/${meetup.linkToken}`)
+
+    response.assertStatus(200)
+    response.assertTextIncludes('Which one are you?')
+    response.assertTextIncludes('Sara Khan')
+  })
+
+  test('tapping your name remembers you on this device', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .form({ attendee_id: sara.id })
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertStatus(302)
+    assert.equal(response.cookie(cookieFor(meetup))?.value, sara.id)
+  })
+
+  test('you can only pick someone invited to this meetup', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const other = await demoMeetup()
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .form({ attendee_id: person(other, 'Sara Khan').id })
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertStatus(400)
+  })
+
+  test('once picked, the page asks where you are coming from', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const response = await client
+      .get(`/m/${meetup.linkToken}`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
+
+    response.assertTextIncludes('Sara, where are you coming from?')
+    response.assertTextIncludes('Use my current location')
+    response.assertTextIncludes('Waiting for you, Ahmed and Dev.')
+  })
+})
+
+test.group('Saying where you are coming from', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('a chosen address is saved, town level, and shown only to its owner', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'transit', place_id: 'fake-kendall-square', session_token: 's1' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    const saved = await Attendee.findOrFail(sara.id)
+    assert.equal(saved.state, 'responded')
+    assert.equal(saved.originLabel, 'Cambridge, MA')
+    assert.equal(saved.travelMode, 'transit')
+
+    const sarasPage = await client
+      .get(`/m/${meetup.linkToken}`)
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+    sarasPage.assertTextIncludes('Cambridge, MA, by transit')
+
+    const devsPage = await client
+      .get(`/m/${meetup.linkToken}`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Dev Patel').id)
+    assert.notInclude(devsPage.text(), 'Cambridge')
+
+    const strangersPage = await client.get(`/m/${meetup.linkToken}`)
+    assert.notInclude(strangersPage.text(), 'Cambridge')
+  })
+
+  test('the current location is saved with a town label', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const dev = person(meetup, 'Dev Patel')
+
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'driving', lat: '41.83', lng: '-71.41' })
+      .withEncryptedCookie(cookieFor(meetup), dev.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    const saved = await Attendee.findOrFail(dev.id)
+    assert.equal(saved.originLabel, 'Providence, RI')
+    assert.closeTo(saved.originLat!, 41.83, 0.0001)
+  })
+
+  test('someone who has not picked their name cannot save a starting point', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const response = await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'driving', place_id: 'fake-providence' })
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertStatus(403)
+  })
+
+  test('address suggestions are only for someone who has picked their name', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+
+    const anonymous = await client.get(`/m/${meetup.linkToken}/places?q=kendall`)
+    anonymous.assertStatus(403)
+
+    const response = await client
+      .get(`/m/${meetup.linkToken}/places?q=kendall&session=s1`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
+    response.assertStatus(200)
+    assert.deepEqual(
+      response.body().suggestions.map((s: { mainText: string }) => s.mainText),
+      ['Kendall Square']
+    )
+  })
+})
+
+test.group('Waiting for everyone', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('the waiting list empties as people respond', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const respond = (fullName: string, placeId: string) =>
+      client
+        .post(`/m/${meetup.linkToken}/start`)
+        .form({ travel_mode: 'driving', place_id: placeId })
+        .withEncryptedCookie(cookieFor(meetup), person(meetup, fullName).id)
+        .withCsrfToken()
+        .redirects(0)
+
+    await respond('Ahmed Abdalla', 'fake-north-attleboro')
+    await respond('Sara Khan', 'fake-kendall-square')
+
+    let status = await client.get(`/m/${meetup.linkToken}/status`)
+    assert.deepEqual(status.body(), { waiting_on: ['Dev Patel'], everyone_in: false })
+    const halfway = await client.get(`/m/${meetup.linkToken}`)
+    halfway.assertTextIncludes('Waiting for Dev.')
+
+    await respond('Dev Patel', 'fake-providence')
+
+    status = await client.get(`/m/${meetup.linkToken}/status`)
+    assert.deepEqual(status.body(), { waiting_on: [], everyone_in: true })
+    const done = await client.get(`/m/${meetup.linkToken}`)
+    done.assertTextIncludes('s in.</strong>')
+  })
+})
