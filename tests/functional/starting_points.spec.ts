@@ -153,6 +153,99 @@ test.group('Saying where you are coming from', (group) => {
   })
 })
 
+test.group('Saying where you are coming from | each way of getting there', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('{travel_mode} from {place_id} is saved as "{words}"')
+    .with([
+      { travel_mode: 'driving', place_id: 'fake-providence', words: 'Providence, RI, by car' },
+      {
+        travel_mode: 'transit',
+        place_id: 'fake-kendall-square',
+        words: 'Cambridge, MA, by transit',
+      },
+      { travel_mode: 'walking', place_id: 'fake-somerville', words: 'Somerville, MA, on foot' },
+      { travel_mode: 'cycling', place_id: 'fake-somerville', words: 'Somerville, MA, by bike' },
+    ])
+    .run(async ({ client, assert }, { travel_mode: travelMode, place_id: placeId, words }) => {
+      const meetup = await demoMeetup()
+      const sara = person(meetup, 'Sara Khan')
+
+      await client
+        .post(`/m/${meetup.linkToken}/start`)
+        .form({ travel_mode: travelMode, place_id: placeId, session_token: 's1' })
+        .withEncryptedCookie(cookieFor(meetup), sara.id)
+        .withCsrfToken()
+        .redirects(0)
+
+      const saved = await Attendee.findOrFail(sara.id)
+      assert.equal(saved.travelMode, travelMode)
+      const page = await client
+        .get(`/m/${meetup.linkToken}`)
+        .withEncryptedCookie(cookieFor(meetup), sara.id)
+      page.assertTextIncludes(words)
+    })
+
+  test('searching "Somerville MA" suggests Somerville', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const response = await client
+      .get(`/m/${meetup.linkToken}/places?q=${encodeURIComponent('Somerville MA')}&session=s1`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
+
+    assert.deepEqual(response.body().suggestions, [
+      { placeId: 'fake-somerville', mainText: 'Somerville', secondaryText: 'MA, USA' },
+    ])
+  })
+
+  test('a search with no matches answers with an empty list', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const response = await client
+      .get(`/m/${meetup.linkToken}/places?q=Atlantis&session=s1`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
+
+    response.assertStatus(200)
+    assert.deepEqual(response.body().suggestions, [])
+  })
+
+  test('a travel mode spelled as its label ("walk") is refused, and nothing is saved', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walk', place_id: 'fake-somerville' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    const saved = await Attendee.findOrFail(sara.id)
+    assert.equal(saved.state, 'invited')
+    assert.isNull(saved.originLabel)
+  })
+
+  test('a place id that does not exist is explained, and nothing is saved', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walking', place_id: 'fake-atlantis' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertFlashMessage('geoError', "We couldn't find that place. Try another search.")
+    const saved = await Attendee.findOrFail(sara.id)
+    assert.equal(saved.state, 'invited')
+  })
+})
+
 test.group('Waiting for everyone', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 

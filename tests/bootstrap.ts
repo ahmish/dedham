@@ -5,6 +5,7 @@ import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
 import app from '@adonisjs/core/services/app'
 import type { Config } from '@japa/runner/types'
 import { browserClient } from '@japa/browser-client'
+import { chromium } from 'playwright'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -25,7 +26,13 @@ export const plugins: Config['plugins'] = [
   sessionApiClient(app),
   shieldApiClient(),
   dbAssertions(app),
-  browserClient({ runInSuites: ['browser'] }),
+  browserClient({
+    runInSuites: ['browser'],
+    // CHROMIUM_PATH points at an existing Chromium when Playwright's own
+    // download isn't installed (e.g. a sandbox with a preinstalled browser).
+    launcher: (options) =>
+      chromium.launch({ ...options, executablePath: process.env.CHROMIUM_PATH || undefined }),
+  }),
   sessionBrowserClient(app),
 ]
 

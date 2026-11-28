@@ -1,18 +1,32 @@
 import type { GeoProvider, PlaceSuggestion, ResolvedPlace } from '#services/geo/types'
 
+interface FakePlace {
+  placeId: string
+  mainText: string
+  secondaryText: string
+  lat: number
+  lng: number
+  label: string
+}
+
+/** A town suggested as itself: "Somerville" / "MA, USA" / "Somerville, MA". */
+function town(name: string, state: 'MA' | 'RI', lat: number, lng: number): FakePlace {
+  return {
+    placeId: `fake-${name.toLowerCase().replace(/\s+/g, '-')}`,
+    mainText: name,
+    secondaryText: `${state}, USA`,
+    lat,
+    lng,
+    label: `${name}, ${state}`,
+  }
+}
+
 /**
- * A handful of real places around the demo meetup, for tests and local
- * development without a maps key.
+ * Real places around the demo meetup (Greater Boston to Providence), for
+ * tests and for running without a maps key. Anywhere else isn't found.
  */
-export const FAKE_PLACES = [
-  {
-    placeId: 'fake-north-attleboro',
-    mainText: 'North Attleboro',
-    secondaryText: 'MA, USA',
-    lat: 41.9837,
-    lng: -71.3495,
-    label: 'North Attleboro, MA',
-  },
+export const FAKE_PLACES: readonly FakePlace[] = [
+  town('North Attleboro', 'MA', 41.9837, -71.3495),
   {
     placeId: 'fake-kendall-square',
     mainText: 'Kendall Square',
@@ -21,21 +35,28 @@ export const FAKE_PLACES = [
     lng: -71.0901,
     label: 'Cambridge, MA',
   },
-  {
-    placeId: 'fake-providence',
-    mainText: 'Providence',
-    secondaryText: 'RI, USA',
-    lat: 41.824,
-    lng: -71.4128,
-    label: 'Providence, RI',
-  },
-] as const
+  town('Providence', 'RI', 41.824, -71.4128),
+  town('Arlington', 'MA', 42.4154, -71.1565),
+  town('Attleboro', 'MA', 41.9445, -71.2856),
+  town('Boston', 'MA', 42.3601, -71.0589),
+  town('Brookline', 'MA', 42.3318, -71.1212),
+  town('Cambridge', 'MA', 42.3736, -71.1097),
+  town('Dedham', 'MA', 42.2418, -71.1662),
+  town('Foxborough', 'MA', 42.0654, -71.2478),
+  town('Medford', 'MA', 42.4184, -71.1062),
+  town('Newton', 'MA', 42.337, -71.2092),
+  town('Pawtucket', 'RI', 41.8787, -71.3826),
+  town('Quincy', 'MA', 42.2529, -71.0023),
+  town('Somerville', 'MA', 42.3876, -71.0995),
+  town('Waltham', 'MA', 42.3765, -71.2356),
+  town('Worcester', 'MA', 42.2626, -71.8023),
+]
 
-function toResolved(place: (typeof FAKE_PLACES)[number]): ResolvedPlace {
+function toResolved(place: FakePlace): ResolvedPlace {
   return { lat: place.lat, lng: place.lng, label: place.label }
 }
 
-function matches(place: (typeof FAKE_PLACES)[number], text: string): boolean {
+function matches(place: FakePlace, text: string): boolean {
   const haystack = `${place.mainText} ${place.secondaryText} ${place.label}`.toLowerCase()
   return text
     .toLowerCase()
@@ -46,9 +67,10 @@ function matches(place: (typeof FAKE_PLACES)[number], text: string): boolean {
 
 export class FakeGeoProvider implements GeoProvider {
   async suggest(query: string): Promise<PlaceSuggestion[]> {
-    return FAKE_PLACES.filter((place) => matches(place, query)).map(
-      ({ placeId, mainText, secondaryText }) => ({ placeId, mainText, secondaryText })
-    )
+    // At most five, like Google's autocomplete.
+    return FAKE_PLACES.filter((place) => matches(place, query))
+      .slice(0, 5)
+      .map(({ placeId, mainText, secondaryText }) => ({ placeId, mainText, secondaryText }))
   }
 
   async resolvePlace(placeId: string): Promise<ResolvedPlace | null> {

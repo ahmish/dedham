@@ -72,7 +72,7 @@
                 autocomplete="off"
                 aria-label="Search a town or address"
                 x-model="query"
-                x-on:input.debounce.250ms="search()"
+                x-on:input="typed()"
               />
               <ul class="meetup__suggestions" x-show="suggestions.length" x-cloak>
                 <template x-for="s in suggestions" :key="s.placeId">

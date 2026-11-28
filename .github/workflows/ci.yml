@@ -48,6 +48,10 @@ jobs:
       - name: Generate route and controller types
         run: node ace codegen
 
+      # Chromium for the browser test suite (tests/browser).
+      - name: Install Chromium for browser tests
+        run: npx playwright install --with-deps chromium
+
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

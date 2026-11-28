@@ -282,6 +282,50 @@ test.group('Organiser starting point', (group) => {
     assert.equal(meetup.your_starting_point, 'North Attleboro, MA, by car')
   })
 
+  test('the organiser can walk from "Somerville MA"', async ({ assert }) => {
+    const client = await connect()
+    const created = body(
+      await client.callTool({
+        name: 'create_meetup',
+        arguments: {
+          organiser_name: 'Ahmed',
+          invitees: [{ full_name: 'Sara' }],
+          time: tuesdayAfternoon,
+          organiser_origin: { address: 'Somerville MA', travel_mode: 'walking' },
+        },
+      })
+    )
+    const meetup = body(
+      await client.callTool({ name: 'get_meetup', arguments: { meetup_id: created.meetup_id } })
+    )
+    await client.close()
+
+    assert.equal(meetup.your_starting_point, 'Somerville, MA, on foot')
+  })
+
+  test('a travel mode spelled "walk" is refused, and nothing is created', async ({ assert }) => {
+    const client = await connect()
+    const result = await client.callTool({
+      name: 'create_meetup',
+      arguments: {
+        organiser_name: 'Ahmed',
+        invitees: [{ full_name: 'Sara' }],
+        time: tuesdayAfternoon,
+        organiser_origin: { address: 'Somerville MA', travel_mode: 'walk' },
+      },
+    })
+    await client.close()
+
+    assert.isTrue(result.isError)
+    assert.equal(
+      await Meetup.query()
+        .count('* as total')
+        .first()
+        .then((r) => r?.$extras.total),
+      0
+    )
+  })
+
   test('an address that cannot be found is reported, and nothing is created', async ({
     assert,
   }) => {

@@ -1,0 +1,192 @@
+import { test } from '@japa/runner'
+import testUtils from '@adonisjs/core/services/test_utils'
+import type { Page } from 'playwright'
+import Attendee from '#models/attendee'
+import type Meetup from '#models/meetup'
+import { createMeetup } from '#services/meetup_service'
+
+/**
+ * The shared page in a real browser: picking who you are, then a travel
+ * mode and a starting point by search or current location. Maps calls
+ * go to the fake provider (GEO_PROVIDER=fake in .env.test).
+ */
+
+async function demoMeetup() {
+  return createMeetup({
+    intent: 'coffee',
+    organiserName: 'Ahmed Abdalla',
+    invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
+    time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+  })
+}
+
+function attendee(meetup: Meetup, fullName: string) {
+  return meetup.attendees.find((a) => a.fullName === fullName)!
+}
+
+/** Open the link and tap "Sara Khan". */
+async function openAsSara(visit: (url: string) => Promise<Page>, meetup: Meetup) {
+  const page = await visit(`/m/${meetup.linkToken}`)
+  await page.getByRole('button', { name: 'Sara Khan' }).click()
+  await page.getByRole('heading', { name: 'Sara, where are you coming from?' }).waitFor()
+  return page
+}
+
+const search = (page: Page) => page.getByRole('searchbox', { name: 'Search a town or address' })
+const suggestions = (page: Page) => page.locator('.meetup__suggestions li button')
+const saveButton = (page: Page) => page.getByRole('button', { name: 'Save' })
+
+async function searchAndChoose(page: Page, query: string, choice: string) {
+  await search(page).fill(query)
+  await suggestions(page).filter({ hasText: choice }).first().click()
+}
+
+test.group('Starting point | search', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('{label}: choosing a searched place saves it "{words}"')
+    .with([
+      { label: 'Car', mode: 'driving', query: 'Providence', words: 'Providence, RI, by car' },
+      { label: 'Transit', mode: 'transit', query: 'Kendall', words: 'Cambridge, MA, by transit' },
+      { label: 'Walk', mode: 'walking', query: 'Somerville MA', words: 'Somerville, MA, on foot' },
+      { label: 'Bike', mode: 'cycling', query: 'Somerville', words: 'Somerville, MA, by bike' },
+    ])
+    .run(async ({ visit, assert }, { label, mode, query, words }) => {
+      const meetup = await demoMeetup()
+      const page = await openAsSara(visit, meetup)
+
+      await page.getByLabel(label, { exact: true }).check()
+      await searchAndChoose(page, query, query.split(' ')[0])
+      await saveButton(page).click()
+
+      await page.getByText("You're coming from").waitFor()
+      assert.include(await page.locator('.meetup__mine').innerText(), words)
+      const saved = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+      assert.equal(saved.travelMode, mode)
+      assert.equal(saved.state, 'responded')
+    })
+
+  test('a search with no matches says so instead of showing nothing', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+
+    await page.getByLabel('Walk', { exact: true }).check()
+    await search(page).fill('Atlantis')
+
+    const message = page.getByRole('alert')
+    await message.waitFor()
+    assert.include(await message.innerText(), 'No places match "Atlantis"')
+    assert.equal(await suggestions(page).count(), 0)
+    assert.isTrue(await saveButton(page).isDisabled())
+  })
+
+  test('Save stays off until both a travel mode and a place are chosen', async ({
+    visit,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    assert.isTrue(await saveButton(page).isDisabled())
+
+    await searchAndChoose(page, 'Somerville', 'Somerville')
+    assert.isTrue(await saveButton(page).isDisabled(), 'place but no travel mode')
+
+    await page.getByLabel('Walk', { exact: true }).check()
+    assert.isFalse(await saveButton(page).isDisabled())
+  })
+
+  test('editing the search after choosing a place drops that choice', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+
+    await page.getByLabel('Walk', { exact: true }).check()
+    await searchAndChoose(page, 'Somerville', 'Somerville')
+    assert.isFalse(await saveButton(page).isDisabled())
+
+    await search(page).fill('Provid')
+    assert.isTrue(await saveButton(page).isDisabled())
+    assert.isFalse(await page.locator('.meetup__chosen').isVisible())
+  })
+
+  test('a slow answer for an earlier search does not replace a newer one', async ({
+    visit,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+
+    // Hold back the answer for "Prov" until "Somerville" has been answered.
+    let releaseFirst!: () => void
+    const firstHeld = new Promise<void>((resolve) => (releaseFirst = resolve))
+    await page.route('**/places?q=Prov&*', async (route) => {
+      await firstHeld
+      await route.continue()
+    })
+
+    await search(page).fill('Prov')
+    await page.waitForRequest('**/places?q=Prov&*')
+    await search(page).fill('Somerville')
+    await suggestions(page).filter({ hasText: 'Somerville' }).first().waitFor()
+
+    const lateAnswer = page.waitForResponse('**/places?q=Prov&*')
+    releaseFirst()
+    await lateAnswer
+    await page.waitForTimeout(100)
+
+    assert.deepEqual(await page.locator('.meetup__suggestion-main').allInnerTexts(), ['Somerville'])
+  })
+})
+
+test.group('Starting point | current location', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('{label} from the current location saves the nearest town', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    await page.context().grantPermissions(['geolocation'])
+    // Davis Square, Somerville
+    await page.context().setGeolocation({ latitude: 42.3967, longitude: -71.1226 })
+
+    await page.getByLabel('Walk', { exact: true }).check()
+    await page.getByRole('button', { name: 'Use my current location' }).click()
+    await page.getByText('Your current location').waitFor()
+    await saveButton(page).click()
+
+    await page.getByText("You're coming from").waitFor()
+    assert.include(await page.locator('.meetup__mine').innerText(), 'Somerville, MA, on foot')
+  }).with([{ label: 'Walking' }])
+
+  test('a refused location request explains what to do instead', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    await page.context().clearPermissions()
+
+    await page.getByRole('button', { name: 'Use my current location' }).click()
+
+    const message = page.getByRole('alert')
+    await message.waitFor()
+    assert.include(await message.innerText(), "Couldn't get your location. Search instead.")
+    assert.isTrue(await saveButton(page).isDisabled())
+  })
+})
+
+test.group('Starting point | changing it', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('Change keeps the saved travel mode and saves a new place', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    await page.getByLabel('Walk', { exact: true }).check()
+    await searchAndChoose(page, 'Somerville', 'Somerville')
+    await saveButton(page).click()
+    await page.getByText("You're coming from").waitFor()
+
+    await page.getByRole('link', { name: 'Change' }).click()
+    assert.isTrue(await page.getByLabel('Walk', { exact: true }).isChecked())
+
+    await searchAndChoose(page, 'Kendall', 'Kendall')
+    await saveButton(page).click()
+    await page.getByText("You're coming from").waitFor()
+    assert.include(await page.locator('.meetup__mine').innerText(), 'Cambridge, MA, on foot')
+  })
+})

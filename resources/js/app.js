@@ -51,17 +51,43 @@ Alpine.data('startingPoint', function (suggestUrl) {
     get ready() {
       return Boolean(this.travelMode && (this.placeId || (this.lat && this.lng)))
     },
-    async search() {
+    searchTimer: null,
+    /** Every keystroke in the search box. */
+    typed() {
+      // Typing after choosing a place means looking for a different one.
+      if (this.placeId || this.lat) this.clearChoice()
       this.problem = ''
-      if (this.query.trim().length < 2) {
+      clearTimeout(this.searchTimer)
+      this.searchTimer = setTimeout(() => this.search(), 250)
+    },
+    async search() {
+      const query = this.query.trim()
+      if (query.length < 2) {
         this.suggestions = []
         return
       }
-      const url = `${suggestUrl}?q=${encodeURIComponent(this.query)}&session=${this.sessionToken}`
-      const response = await fetch(url, { headers: { accept: 'application/json' } })
+      const url = `${suggestUrl}?q=${encodeURIComponent(query)}&session=${this.sessionToken}`
+      let response
+      try {
+        response = await fetch(url, { headers: { accept: 'application/json' } })
+      } catch {
+        response = { ok: false, json: async () => ({}) }
+      }
       const body = await response.json().catch(() => ({}))
+      // An earlier search can answer after a later one; keep only the latest.
+      if (query !== this.query.trim()) return
       this.suggestions = body.suggestions ?? []
-      if (!response.ok) this.problem = body.error ?? 'Search is unavailable right now.'
+      if (!response.ok) {
+        this.problem = body.error ?? 'Search is unavailable right now.'
+      } else if (this.suggestions.length === 0) {
+        this.problem = `No places match "${query}". Try a nearby town, or use your current location.`
+      }
+    },
+    clearChoice() {
+      this.placeId = ''
+      this.lat = ''
+      this.lng = ''
+      this.chosenText = ''
     },
     choose(suggestion) {
       this.placeId = suggestion.placeId
@@ -70,6 +96,7 @@ Alpine.data('startingPoint', function (suggestUrl) {
       this.chosenText = [suggestion.mainText, suggestion.secondaryText].filter(Boolean).join(', ')
       this.query = suggestion.mainText
       this.suggestions = []
+      this.problem = ''
     },
     useMyLocation() {
       this.problem = ''
