@@ -3,6 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { IANAZone } from 'luxon'
 import { z } from 'zod'
 import {
+  INTENTS,
   TRAVEL_MODES,
   createMeetup,
   findMeetupById,
@@ -99,19 +100,43 @@ function failure(code: string, message: string): CallToolResult {
 }
 
 export function buildMcpServer(): McpServer {
-  const server = new McpServer({ name: 'meetup-agent', version: '0.1.0' })
+  const server = new McpServer(
+    { name: 'meetup-agent', version: '0.1.0' },
+    {
+      instructions:
+        'Meetup Agent plans in-person get-togethers between the person you are helping and other people: ' +
+        'coffee, breakfast, lunch, dinner, drinks, or any other meetup. ' +
+        'Use create_meetup whenever they want to meet up, get together, catch up or hang out with someone in person, ' +
+        'and especially when they need a time or a fair place that suits everyone. ' +
+        'It returns a link they share with the people invited; the service then gathers where everyone is coming from ' +
+        'and proposes a place. Use get_meetup to check on a meetup you created.',
+    }
+  )
 
   server.registerTool(
     'create_meetup',
     {
       title: 'Create a meetup',
       description:
-        'Start planning a coffee meetup between the organiser (the person you are helping) and the people they invite. ' +
+        'Plan any in-person meetup between the organiser (the person you are helping) and the people they invite: ' +
+        'coffee, breakfast, lunch, dinner, drinks, or anything else (a walk, a study session, a playdate). ' +
+        'Use it whenever they want to meet up, get together or catch up with someone, even if they only say ' +
+        '"let\'s meet" or "find somewhere between us". ' +
         'Returns a shared link; give it to the organiser to post in their chat with the invitees. ' +
         'The service later proposes a fair place once everyone has said where they are coming from.',
       inputSchema: {
-        intent: z.enum(['coffee']).default('coffee'),
-        title: name.optional().describe('Short title; defaults to "Coffee with <names>"'),
+        intent: z
+          .enum(INTENTS)
+          .default('other')
+          .describe(
+            'What kind of meetup it is. Use "other" for anything not listed, and give it a title ' +
+              '(e.g. "Walk with Sara"); defaults to "other"'
+          ),
+        title: name
+          .optional()
+          .describe(
+            'Short title; defaults to "<Kind> with <names>", e.g. "Lunch with Ahmed and Sara"'
+          ),
         organiser_name: name.describe("The organiser's full name"),
         invitees: z
           .array(z.object({ full_name: name }).strict())

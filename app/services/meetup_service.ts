@@ -18,6 +18,25 @@ export const TRAVEL_MODE_WORDS: Record<TravelMode, string> = {
   cycling: 'by bike',
 }
 
+/**
+ * What kind of get-together it is. The prototype plans every kind the
+ * same way; the kind sets the default title and, from Slice 3, which
+ * places to look for. "other" covers anything that doesn't fit (a walk,
+ * a study session, a playdate).
+ */
+export const INTENTS = ['coffee', 'breakfast', 'lunch', 'dinner', 'drinks', 'other'] as const
+export type Intent = (typeof INTENTS)[number]
+
+/** First word of the default title: "Lunch with Ahmed, Sara and Dev" */
+const INTENT_TITLE_WORDS: Record<Intent, string> = {
+  coffee: 'Coffee',
+  breakfast: 'Breakfast',
+  lunch: 'Lunch',
+  dinner: 'Dinner',
+  drinks: 'Drinks',
+  other: 'Meetup',
+}
+
 export interface StartingPoint {
   place: ResolvedPlace
   travelMode: TravelMode
@@ -25,7 +44,7 @@ export interface StartingPoint {
 
 export interface CreateMeetupInput {
   title?: string
-  intent: 'coffee'
+  intent: Intent
   organiserName: string
   invitees: { fullName: string }[]
   organiserStartingPoint?: StartingPoint
@@ -63,7 +82,8 @@ export function firstName(fullName: string): string {
 
 export async function createMeetup(input: CreateMeetupInput): Promise<Meetup> {
   const everyone = [input.organiserName, ...input.invitees.map((invitee) => invitee.fullName)]
-  const title = input.title ?? `Coffee with ${joinNames(everyone.map(firstName))}`
+  const title =
+    input.title ?? `${INTENT_TITLE_WORDS[input.intent]} with ${joinNames(everyone.map(firstName))}`
 
   return db.transaction(async (trx) => {
     const meetup = new Meetup().useTransaction(trx)

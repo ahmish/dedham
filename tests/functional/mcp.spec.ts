@@ -46,6 +46,21 @@ test.group('MCP endpoint', (group) => {
     )
     await client.close()
   })
+
+  test('tells assistants it plans any kind of meetup, not only coffee', async ({ assert }) => {
+    const client = await connect()
+    const instructions = client.getInstructions() ?? ''
+    const { tools } = await client.listTools()
+    await client.close()
+
+    const create = tools.find((tool) => tool.name === 'create_meetup')!
+    for (const text of [instructions, create.description ?? '']) {
+      for (const kind of ['coffee', 'lunch', 'dinner', 'drinks']) assert.include(text, kind)
+      assert.include(text, 'any')
+    }
+    const intent = (create.inputSchema.properties as Record<string, { enum?: string[] }>).intent
+    assert.sameMembers(intent.enum!, ['coffee', 'breakfast', 'lunch', 'dinner', 'drinks', 'other'])
+  })
 })
 
 test.group('create_meetup', (group) => {
@@ -56,6 +71,7 @@ test.group('create_meetup', (group) => {
     const result = await client.callTool({
       name: 'create_meetup',
       arguments: {
+        intent: 'coffee',
         organiser_name: 'Ahmed Abdalla',
         invitees: [{ full_name: 'Sara Khan' }, { full_name: 'Dev Patel' }],
         time: tuesdayAfternoon,
@@ -86,6 +102,65 @@ test.group('create_meetup', (group) => {
     assert.lengthOf(stored.attendees, 3)
   })
 
+  test('titles a {kind} meetup "{title}"')
+    .with([
+      { kind: 'lunch', intent: 'lunch', title: 'Lunch with Ahmed and Sara' },
+      { kind: 'drinks', intent: 'drinks', title: 'Drinks with Ahmed and Sara' },
+      { kind: 'catch-all', intent: 'other', title: 'Meetup with Ahmed and Sara' },
+      { kind: 'kind-not-given', intent: undefined, title: 'Meetup with Ahmed and Sara' },
+    ])
+    .run(async ({ assert }, { intent, title }) => {
+      const client = await connect()
+      const result = await client.callTool({
+        name: 'create_meetup',
+        arguments: {
+          ...(intent ? { intent } : {}),
+          organiser_name: 'Ahmed',
+          invitees: [{ full_name: 'Sara' }],
+          time: tuesdayAfternoon,
+        },
+      })
+      await client.close()
+
+      assert.isUndefined(result.isError)
+      assert.equal(body(result).title, title)
+      const stored = await Meetup.findOrFail(body(result).meetup_id)
+      assert.equal(stored.intent, intent ?? 'other')
+    })
+
+  test('keeps the title the assistant gives for any kind of meetup', async ({ assert }) => {
+    const client = await connect()
+    const result = await client.callTool({
+      name: 'create_meetup',
+      arguments: {
+        intent: 'other',
+        title: 'Walk around Fresh Pond',
+        organiser_name: 'Ahmed',
+        invitees: [{ full_name: 'Sara' }],
+        time: tuesdayAfternoon,
+      },
+    })
+    await client.close()
+
+    assert.equal(body(result).title, 'Walk around Fresh Pond')
+  })
+
+  test('rejects a kind of meetup it does not know', async ({ assert }) => {
+    const client = await connect()
+    const result = await client.callTool({
+      name: 'create_meetup',
+      arguments: {
+        intent: 'skydiving',
+        organiser_name: 'Ahmed',
+        invitees: [{ full_name: 'Sara' }],
+        time: tuesdayAfternoon,
+      },
+    })
+    await client.close()
+
+    assert.isTrue(result.isError)
+  })
+
   test('takes an agreed start time instead of a window', async ({ assert }) => {
     const client = await connect()
     const result = await client.callTool({
@@ -101,7 +176,7 @@ test.group('create_meetup', (group) => {
     assert.equal(body(result).time_label, 'Tue 1 Dec, 4pm Eastern')
   })
 
-  test('rejects {$self}')
+  test('rejects {case}')
     .with([
       {
         case: 'both a start time and a window',
