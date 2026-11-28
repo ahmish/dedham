@@ -1,6 +1,6 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 #
-# Project "dedham" with one environment, Production. main deploys
+# Project "Dedham" with one environment, Production. main deploys
 # automatically, but only after every GitHub check on the commit (the CI
 # workflow) has passed. More environments get added as the app grows.
 #
@@ -14,7 +14,7 @@
 #   has no backups and expires 30 days after creation unless upgraded
 
 projects:
-  - name: dedham
+  - name: Dedham
     environments:
       - name: Production
         services:
