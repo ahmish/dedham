@@ -10,8 +10,8 @@
 #
 # Not here yet, added with the changes that need them:
 # - a background worker (no jobs exist yet)
-# - paid plans: free web instances spin down when idle; the free database
-#   has no backups and expires 30 days after creation unless upgraded
+# - a paid database: the free one has no backups and expires 30 days after
+#   creation unless upgraded
 
 projects:
   - name: Dedham
@@ -21,7 +21,8 @@ projects:
           - type: web
             name: dedham
             runtime: node
-            plan: free
+            # Lowest paid instance: stays up when idle (free instances spin down).
+            plan: starter
             region: virginia
             branch: main
             autoDeployTrigger: checksPass
