@@ -12,15 +12,26 @@ export function joinNames(names: string[]): string {
 }
 
 /**
- * "Eastern" for "Eastern Standard Time". Zones the runtime only names by
- * offset ("GMT+00:00") fall back to their city: "London time".
+ * Zone names people use, fixed here rather than taken from the runtime:
+ * the runtime's wording varies between Node and ICU versions.
  */
-function zoneWords(at: DateTime): string {
-  const long = at.offsetNameLong
-  if (long && !/^GMT|^UTC/.test(long)) {
-    return long.replace(/ (Standard|Daylight) Time$/, '')
-  }
-  const city = (at.zoneName ?? 'UTC').split('/').at(-1)!.replaceAll('_', ' ')
+const ZONE_NAMES: Record<string, string> = {
+  'America/New_York': 'Eastern',
+  'America/Detroit': 'Eastern',
+  'America/Indiana/Indianapolis': 'Eastern',
+  'America/Chicago': 'Central',
+  'America/Denver': 'Mountain',
+  'America/Phoenix': 'Mountain',
+  'America/Los_Angeles': 'Pacific',
+  'America/Anchorage': 'Alaska',
+  'Pacific/Honolulu': 'Hawaii',
+}
+
+/** "Eastern" for US zones, otherwise the zone's city: "London time". */
+function zoneWords(timezone: string): string {
+  const known = ZONE_NAMES[timezone]
+  if (known) return known
+  const city = timezone.split('/').at(-1)!.replaceAll('_', ' ')
   return `${city} time`
 }
 
@@ -50,16 +61,16 @@ export interface MeetupTime {
 export function timeLabel(time: MeetupTime): string {
   if (time.startAt) {
     const at = time.startAt.setZone(time.timezone)
-    return `${day(at)}, ${clock(at)} ${zoneWords(at)}`
+    return `${day(at)}, ${clock(at)} ${zoneWords(time.timezone)}`
   }
 
   if (time.windowStart && time.windowEnd) {
     const from = time.windowStart.setZone(time.timezone)
     const to = time.windowEnd.setZone(time.timezone)
     if (from.hasSame(to, 'day')) {
-      return `${day(from)}, between ${clock(from)} and ${clock(to)} ${zoneWords(from)}`
+      return `${day(from)}, between ${clock(from)} and ${clock(to)} ${zoneWords(time.timezone)}`
     }
-    return `between ${day(from)} and ${day(to)}, ${zoneWords(from)}`
+    return `between ${day(from)} and ${day(to)}, ${zoneWords(time.timezone)}`
   }
 
   return 'Time to be agreed'
