@@ -47,6 +47,10 @@ projects:
                 sync: false
               - key: SESSION_DRIVER
                 value: cookie
+              # Secret path segment for the MCP connector URL (/mcp/<secret>).
+              # Set in the dashboard; unset disables the endpoint.
+              - key: MCP_SECRET
+                sync: false
               - key: DATABASE_URL
                 fromDatabase:
                   name: dedham-db

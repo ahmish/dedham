@@ -7,19 +7,50 @@
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
-export class UserSchema extends BaseModel {
-  static $columns = ['createdAt', 'email', 'fullName', 'id', 'password', 'updatedAt'] as const
-  $columns = UserSchema.$columns
+export class AttendeeSchema extends BaseModel {
+  static $columns = ['createdAt', 'fullName', 'id', 'meetupId', 'position', 'role', 'state', 'updatedAt'] as const
+  $columns = AttendeeSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()
-  declare email: string
-  @column()
-  declare fullName: string | null
+  declare fullName: string
   @column({ isPrimary: true })
-  declare id: number
-  @column({ serializeAs: null })
-  declare password: string
+  declare id: string
+  @column()
+  declare meetupId: string
+  @column()
+  declare position: number
+  @column()
+  declare role: string
+  @column()
+  declare state: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+}
+
+export class MeetupSchema extends BaseModel {
+  static $columns = ['createdAt', 'id', 'intent', 'linkToken', 'startAt', 'status', 'timezone', 'title', 'updatedAt', 'windowEnd', 'windowStart'] as const
+  $columns = MeetupSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare intent: string
+  @column()
+  declare linkToken: string
+  @column.dateTime()
+  declare startAt: DateTime | null
+  @column()
+  declare status: string
+  @column()
+  declare timezone: string
+  @column()
+  declare title: string
+  @column.dateTime({ autoCreate: true, autoUpdate: true })
+  declare updatedAt: DateTime | null
+  @column.dateTime()
+  declare windowEnd: DateTime | null
+  @column.dateTime()
+  declare windowStart: DateTime | null
 }

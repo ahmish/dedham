@@ -7,7 +7,6 @@
 |
 */
 
-import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
 
@@ -20,19 +19,14 @@ router.on('/').render('pages/home').as('home')
  */
 router.get('/health', () => ({ status: 'ok' })).as('health')
 
-router
-  .group(() => {
-    router.get('signup', [controllers.NewAccount, 'create'])
-    router.post('signup', [controllers.NewAccount, 'store'])
+/**
+ * MCP endpoint for the organiser's assistant. The secret in the path is
+ * the prototype's stand-in for sign-in (Claude app custom connectors
+ * take a URL, not a fixed token).
+ */
+router.any('/mcp/:secret', [controllers.Mcp, 'handle']).as('mcp')
 
-    router.get('login', [controllers.Session, 'create'])
-    router.post('login', [controllers.Session, 'store'])
-  })
-  .use(middleware.guest())
-
-router
-  .group(() => {
-    router.on('/dashboard').render('pages/dashboard').as('dashboard')
-    router.post('logout', [controllers.Session, 'destroy'])
-  })
-  .use(middleware.auth())
+/**
+ * The shared meetup page: one link per meetup, for every attendee.
+ */
+router.get('/m/:token', [controllers.Meetups, 'show']).as('meetups.show')

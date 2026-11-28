@@ -1,0 +1,38 @@
+@layouts.marketing()
+  <div class="home">
+    <article class="prose-card meetup">
+      <div class="pc-top">
+        <span class="pc-status mono tag">
+          <span class="dot"></span>
+          Planning
+        </span>
+      </div>
+
+      <h1 class="pc-lead">{{ meetup.title }}</h1>
+      <p class="meetup__time">{{ meetup.time_label }}</p>
+
+      <section class="meetup__people" aria-labelledby="people-heading">
+        <h2 id="people-heading" class="tag">Who's coming</h2>
+        <ul class="meetup__list">
+          @each(person in meetup.attendees)
+            <li class="meetup__person">
+              <span class="meetup__name">
+                {{ person.full_name }}
+                @if(person.role === 'organiser')
+                  <span class="meetup__role">organiser</span>
+                @end
+              </span>
+              <span class="meetup__state" data-state="{{ person.state }}">
+                {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
+              </span>
+            </li>
+          @end
+        </ul>
+      </section>
+
+      <p class="pc-para">
+        Once everyone has said where they're coming from, a fair place to meet appears here.
+      </p>
+    </article>
+  </div>
+@end

@@ -22,6 +22,7 @@
     "#models/*": "./app/models/*.js",
     "#mails/*": "./app/mails/*.js",
     "#services/*": "./app/services/*.js",
+    "#mcp/*": "./app/mcp/*.js",
     "#listeners/*": "./app/listeners/*.js",
     "#generated/*": "./.adonisjs/server/*.js",
     "#events/*": "./app/events/*.js",
@@ -58,7 +59,6 @@
     "youch": "^4.1.1"
   },
   "dependencies": {
-    "@adonisjs/auth": "^10.1.1",
     "@adonisjs/core": "^7.7.0",
     "@adonisjs/lucid": "^22.5.0",
     "@adonisjs/session": "^8.4.0",
@@ -66,12 +66,14 @@
     "@adonisjs/static": "^2.0.2",
     "@adonisjs/vite": "^6.0.4",
     "@iconify-json/lucide": "^1.2.160",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@vinejs/vine": "^4.4.0",
     "edge-iconify": "^2.0.2",
     "edge.js": "^6.5.1",
     "luxon": "^3.7.2",
     "pg": "^8.23.1",
-    "reflect-metadata": "^0.2.2"
+    "reflect-metadata": "^0.2.2",
+    "zod": "^4.6.7"
   },
   "hotHook": {
     "boundaries": [

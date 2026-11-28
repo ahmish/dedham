@@ -27,4 +27,8 @@ export default await Env.create(new URL('../', import.meta.url), {
 
   // Database
   DATABASE_URL: Env.schema.string(),
+
+  // MCP: secret path segment for the organiser's assistant (/mcp/<secret>).
+  // Unset disables the endpoint.
+  MCP_SECRET: Env.schema.secret.optional(),
 })

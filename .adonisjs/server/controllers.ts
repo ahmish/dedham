@@ -4,6 +4,6 @@
  */
 
 export const controllers = {
-  NewAccount: () => import('#controllers/new_account_controller'),
-  Session: () => import('#controllers/session_controller'),
+  Mcp: () => import('#controllers/mcp_controller'),
+  Meetups: () => import('#controllers/meetups_controller'),
 }

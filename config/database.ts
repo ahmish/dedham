@@ -31,6 +31,8 @@ const dbConfig = defineConfig({
       schemaGeneration: {
         enabled: true,
         rulesPaths: ['./database/schema_rules.js'],
+        // PostGIS's own reference table; the app never models it.
+        excludeTables: ['spatial_ref_sys'],
       },
       /**
        * Emit SQL queries to the logger in development.
