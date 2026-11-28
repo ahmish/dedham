@@ -27,7 +27,7 @@ test.group('Picking who you are', (group) => {
     const response = await client.get(`/m/${meetup.linkToken}`)
 
     response.assertStatus(200)
-    response.assertTextIncludes('Which one are you?')
+    response.assertTextIncludes('Tap your name to respond.')
     response.assertTextIncludes('Sara Khan')
   })
 
@@ -58,13 +58,31 @@ test.group('Picking who you are', (group) => {
     response.assertStatus(400)
   })
 
+  test('the starting-point form opens inside your own row of the list', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const response = await client
+      .get(`/m/${meetup.linkToken}`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
+    const html = response.text()
+
+    const myRow = html.slice(html.indexOf('meetup__person--me'))
+    const myRowEnd = myRow.indexOf('</li>')
+    assert.isAbove(myRowEnd, 0)
+    assert.include(myRow.slice(0, myRowEnd), 'Sara Khan')
+    assert.include(myRow.slice(0, myRowEnd), 'name="travel_mode"')
+    assert.equal(html.split('name="travel_mode"').length - 1, 4, 'one form, four travel modes')
+  })
+
   test('once picked, the page asks where you are coming from', async ({ client }) => {
     const meetup = await demoMeetup()
     const response = await client
       .get(`/m/${meetup.linkToken}`)
       .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Sara Khan').id)
 
-    response.assertTextIncludes('Sara, where are you coming from?')
+    response.assertTextIncludes('Where are you coming from?')
     response.assertTextIncludes('Use my current location')
     response.assertTextIncludes('Waiting for you, Ahmed and Dev.')
   })
@@ -95,7 +113,7 @@ test.group('Saying where you are coming from', (group) => {
     const sarasPage = await client
       .get(`/m/${meetup.linkToken}`)
       .withEncryptedCookie(cookieFor(meetup), sara.id)
-    sarasPage.assertTextIncludes('Cambridge, MA, by transit')
+    sarasPage.assertTextIncludes('Coming from <strong>Cambridge, MA, by transit</strong>')
 
     const devsPage = await client
       .get(`/m/${meetup.linkToken}`)

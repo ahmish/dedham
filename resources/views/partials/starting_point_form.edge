@@ -1,0 +1,71 @@
+{{--
+  Where are you coming from? Shown inside the current attendee's row.
+  Only its owner ever sees it.
+--}}
+<p class="meetup__hint">Only you see this. Others just see that you've responded.</p>
+
+@if(geoError)
+  <p class="meetup__error" role="alert">{{ geoError }}</p>
+@end
+
+@form({
+  route: 'meetups.start',
+  routeParams: { token },
+  method: 'POST',
+  'x-data': `startingPoint('${route('meetups.places', { token })}')`,
+  class: 'meetup__form',
+})
+  <fieldset class="meetup__modes">
+    <legend class="tag">Getting there</legend>
+    @each(mode in travelModes)
+      <label class="meetup__mode">
+        <input
+          type="radio"
+          name="travel_mode"
+          value="{{ mode.value }}"
+          x-model="travelMode"
+          required
+          {{ me.travelMode === mode.value ? 'checked' : '' }}
+        />
+        <span>{{ mode.label }}</span>
+      </label>
+    @end
+  </fieldset>
+
+  <div class="meetup__where">
+    <button type="button" class="btn btn--secondary btn--block" x-on:click="useMyLocation()">
+      Use my current location
+    </button>
+    <div class="meetup__or tag">or</div>
+    <input
+      type="search"
+      class="meetup__search"
+      placeholder="Search a town or address"
+      autocomplete="off"
+      aria-label="Search a town or address"
+      x-model="query"
+      x-on:input.debounce.250ms="search()"
+    />
+    <ul class="meetup__suggestions" x-show="suggestions.length" x-cloak>
+      <template x-for="s in suggestions" :key="s.placeId">
+        <li>
+          <button type="button" x-on:click="choose(s)">
+            <span class="meetup__suggestion-main" x-text="s.mainText"></span>
+            <span class="meetup__suggestion-sub" x-text="s.secondaryText"></span>
+          </button>
+        </li>
+      </template>
+    </ul>
+    <p class="meetup__chosen" x-show="chosenText" x-cloak x-text="chosenText"></p>
+    <p class="meetup__error" x-show="problem" x-cloak x-text="problem" role="alert"></p>
+  </div>
+
+  <input type="hidden" name="place_id" :value="placeId" />
+  <input type="hidden" name="session_token" :value="sessionToken" />
+  <input type="hidden" name="lat" :value="lat" />
+  <input type="hidden" name="lng" :value="lng" />
+
+  <button type="submit" class="btn btn--primary btn--block" :disabled="!ready">
+    Save
+  </button>
+@end
