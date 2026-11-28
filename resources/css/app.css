@@ -967,3 +967,59 @@ input {
 .meetup__state[data-state='responded'] {
   color: var(--ok);
 }
+
+/* Logo */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.logo__name {
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+/* Landing page */
+.landing__steps {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+.landing__steps h2 {
+  margin: 0;
+}
+.landing__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  border-top: 1px solid var(--line);
+}
+.landing__list li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  column-gap: 8px;
+  row-gap: 2px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.landing__list li::before {
+  content: counter(step);
+  grid-row: span 2;
+  font-family: var(--mono);
+  color: var(--subtle);
+}
+.landing__step {
+  font-weight: 500;
+}
+.landing__detail {
+  color: var(--muted);
+}
+.landing__note {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--subtle);
+}

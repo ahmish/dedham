@@ -35,3 +35,18 @@ test.group('Shared meetup page', (group) => {
     assert.equal(response.status, 404)
   })
 })
+
+test.group('Shared meetup page title', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('names the meetup in the browser tab', async ({ assert }) => {
+    const meetup = await createMeetup({
+      intent: 'coffee',
+      organiserName: 'Ahmed',
+      invitees: [{ fullName: 'Sara' }],
+      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+    })
+    const html = await fetch(`${baseUrl}/m/${meetup.linkToken}`).then((r) => r.text())
+    assert.include(html, '<title>Coffee with Ahmed and Sara · Meetup Agent</title>')
+  })
+})
