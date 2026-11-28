@@ -1,17 +1,18 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 #
-# Staging only for now. main deploys automatically, but only after every
-# GitHub check on the commit (the CI workflow) has passed.
+# One environment: production. main deploys automatically, but only after
+# every GitHub check on the commit (the CI workflow) has passed. More
+# environments get added as the app grows.
 #
 # Not here yet, added with the changes that need them:
 # - Postgres with PostGIS (the app still uses SQLite in ./tmp, which is
 #   wiped on each deploy)
 # - a background worker (no jobs exist yet)
-# - production
+# - a paid plan (free instances spin down when idle)
 
 services:
   - type: web
-    name: dedham-staging
+    name: dedham
     runtime: node
     plan: free
     region: virginia
@@ -32,9 +33,10 @@ services:
         value: info
       - key: APP_KEY
         generateValue: true
-      # Update if Render assigns a different onrender.com hostname.
+      # Set in the Render dashboard: the service's onrender.com URL
+      # (or custom domain), which isn't known until the service exists.
       - key: APP_URL
-        value: https://dedham-staging.onrender.com
+        sync: false
       - key: SESSION_DRIVER
         value: cookie
       - key: DB_DATABASE
