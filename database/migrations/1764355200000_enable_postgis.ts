@@ -9,7 +9,11 @@ export default class extends BaseSchema {
     this.schema.raw('CREATE EXTENSION IF NOT EXISTS postgis')
   }
 
-  async down() {
-    this.schema.raw('DROP EXTENSION IF EXISTS postgis')
-  }
+  /**
+   * Intentionally leaves PostGIS installed. Other extensions (e.g.
+   * postgis_topology) and any geometry columns depend on it, so dropping
+   * it would fail or, with CASCADE, destroy data. The test runner rolls
+   * back every migration after each run, so this must not throw.
+   */
+  async down() {}
 }
