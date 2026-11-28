@@ -1,0 +1,41 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+#
+# Staging only for now. main deploys automatically, but only after every
+# GitHub check on the commit (the CI workflow) has passed.
+#
+# Not here yet, added with the changes that need them:
+# - Postgres with PostGIS (the app still uses SQLite in ./tmp, which is
+#   wiped on each deploy)
+# - a background worker (no jobs exist yet)
+# - production
+
+services:
+  - type: web
+    name: dedham-staging
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    # NODE_ENV=production would make a plain `npm ci` skip devDependencies,
+    # which the build needs, hence --include=dev.
+    buildCommand: npm ci --include=dev && node ace build && cd build && npm ci --omit=dev
+    startCommand: cd build && node bin/server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      # PORT is set by Render.
+      - key: LOG_LEVEL
+        value: info
+      - key: APP_KEY
+        generateValue: true
+      # Update if Render assigns a different onrender.com hostname.
+      - key: APP_URL
+        value: https://dedham-staging.onrender.com
+      - key: SESSION_DRIVER
+        value: cookie
+      - key: DB_DATABASE
+        value: db.sqlite3
