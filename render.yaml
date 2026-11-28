@@ -5,10 +5,9 @@
 # environments get added as the app grows.
 #
 # Not here yet, added with the changes that need them:
-# - Postgres with PostGIS (the app still uses SQLite in ./tmp, which is
-#   wiped on each deploy)
 # - a background worker (no jobs exist yet)
-# - a paid plan (free instances spin down when idle)
+# - paid plans: free web instances spin down when idle; the free database
+#   has no backups and expires 30 days after creation unless upgraded
 
 services:
   - type: web
@@ -21,7 +20,8 @@ services:
     # NODE_ENV=production would make a plain `npm ci` skip devDependencies,
     # which the build needs, hence --include=dev.
     buildCommand: npm ci --include=dev && node ace build && cd build && npm ci --omit=dev
-    startCommand: cd build && node bin/server.js
+    # Migrations run at start: pre-deploy commands need a paid plan.
+    startCommand: cd build && node ace migration:run --force && node bin/server.js
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV
@@ -39,5 +39,17 @@ services:
         sync: false
       - key: SESSION_DRIVER
         value: cookie
-      - key: DB_DATABASE
-        value: db.sqlite3
+      - key: DATABASE_URL
+        fromDatabase:
+          name: dedham-db
+          property: connectionString
+
+databases:
+  - name: dedham-db
+    plan: free
+    region: virginia
+    postgresMajorVersion: "17"
+    databaseName: dedham
+    user: dedham
+    # Private network only: no access from outside Render.
+    ipAllowList: []

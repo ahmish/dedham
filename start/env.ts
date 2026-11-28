@@ -26,5 +26,5 @@ export default await Env.create(new URL('../', import.meta.url), {
   SESSION_DRIVER: Env.schema.enum(['cookie', 'memory', 'database'] as const),
 
   // Database
-  DB_DATABASE: Env.schema.string(),
+  DATABASE_URL: Env.schema.string(),
 })
