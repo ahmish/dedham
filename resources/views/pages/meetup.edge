@@ -19,11 +19,14 @@
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
-        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', {{ meetup.waiting_on.length }}, {{ !editing }})"
+        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ meetup.attendees.map((a) => a.presence).join(',') }}', {{ !editing }})"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
         @if(!me)
           <p class="meetup__hint meetup__hint--lead">Tap your name to respond.</p>
+        @end
+        @if(claimError)
+          <p class="meetup__error" role="alert">{{ claimError }}</p>
         @end
 
         <ul class="meetup__list">
@@ -31,7 +34,7 @@
             @let(isMe = me && person.attendee_id === me.id)
             <li class="meetup__person {{ isMe ? 'meetup__person--me' : '' }}">
               <div class="meetup__row">
-                @if(!me)
+                @if(!me && person.presence === 'open')
                   @form({ route: 'meetups.claim', routeParams: { token }, method: 'POST', class: 'meetup__claim' })
                     <input type="hidden" name="attendee_id" value="{{ person.attendee_id }}" />
                     <button type="submit" class="meetup__claim-button" aria-label="I'm {{ person.full_name }}">
@@ -41,9 +44,7 @@
                           <span class="meetup__role">organiser</span>
                         @end
                       </span>
-                      <span class="meetup__state" data-state="{{ person.state }}">
-                        {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
-                      </span>
+                      <span class="meetup__state" data-state="open">Hasn't responded yet</span>
                     </button>
                   @end
                 @else
@@ -55,8 +56,8 @@
                       <span class="meetup__role">organiser</span>
                     @end
                   </span>
-                  <span class="meetup__state" data-state="{{ person.state }}">
-                    {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
+                  <span class="meetup__state" data-state="{{ person.presence }}">
+                    {{ person.presence === 'responded' ? 'Ready' : (person.presence === 'claimed' && !isMe ? 'Responding…' : "Hasn't responded yet") }}
                   </span>
                 @end
               </div>

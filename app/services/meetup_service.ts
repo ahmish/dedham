@@ -62,7 +62,13 @@ export interface MeetupView {
   status: string
   time_label: string
   link_url: string
-  attendees: { attendee_id: string; full_name: string; role: string; state: string }[]
+  attendees: {
+    attendee_id: string
+    full_name: string
+    role: string
+    state: string
+    presence: Presence
+  }[]
   waiting_on: string[]
   everyone_in: boolean
   summary: string
@@ -132,6 +138,61 @@ export async function setStartingPoint(attendee: Attendee, start: StartingPoint)
   await attendee.save()
 }
 
+/**
+ * Where an attendee stands, as every surface shows it: "open" (nobody
+ * has claimed them), "claimed" (someone has, but hasn't said where
+ * they're coming from yet) or "responded".
+ */
+export type Presence = 'open' | 'claimed' | 'responded'
+
+export function presenceOf(attendee: Attendee): Presence {
+  if (attendee.state !== 'invited') return 'responded'
+  return attendee.claimToken === null ? 'open' : 'claimed'
+}
+
+/**
+ * Someone can claim an attendee on the shared page only while nobody has
+ * claimed it and it hasn't responded (an organiser whose assistant gave
+ * their starting point has responded; claiming them would show it).
+ */
+export function isClaimable(attendee: Attendee): boolean {
+  return attendee.claimToken === null && attendee.state === 'invited'
+}
+
+/**
+ * Claim an attendee for one device. Returns the token for that device's
+ * cookie, or null if someone else got there first. The check and the
+ * claim are one update, so two people tapping the same name at once
+ * can't both win.
+ */
+export async function claimAttendee(attendee: Attendee): Promise<string | null> {
+  const token = randomBytes(24).toString('base64url')
+  const claimed = await db
+    .from('attendees')
+    .where('id', attendee.id)
+    .whereNull('claim_token')
+    .where('state', 'invited')
+    .update({ claim_token: token, updated_at: new Date() }, ['id'])
+  return claimed.length === 1 ? token : null
+}
+
+/**
+ * "Not me": the attendee is free to claim again and back to not having
+ * responded, with their starting point and travel mode cleared.
+ */
+export async function releaseAttendee(attendee: Attendee): Promise<void> {
+  attendee.merge({
+    claimToken: null,
+    originLat: null,
+    originLng: null,
+    originLabel: null,
+    travelMode: null,
+    respondedAt: null,
+    state: 'invited',
+  })
+  await attendee.save()
+}
+
 /** "Cambridge, MA, by transit": only ever shown to the attendee it belongs to. */
 export function startingPointWords(attendee: Attendee): string | null {
   if (!attendee.originLabel || !attendee.travelMode) return null
@@ -175,6 +236,7 @@ export function meetupView(meetup: Meetup): MeetupView {
       full_name: attendee.fullName,
       role: attendee.role,
       state: attendee.state,
+      presence: presenceOf(attendee),
     })),
     waiting_on: waiting,
     everyone_in: waiting.length === 0,

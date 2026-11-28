@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import type Meetup from '#models/meetup'
@@ -5,7 +6,10 @@ import type Attendee from '#models/attendee'
 import { joinNames } from '#services/meetup_text'
 import {
   TRAVEL_MODES,
+  claimAttendee,
   firstName,
+  isClaimable,
+  releaseAttendee,
   findMeetupByToken,
   meetupView,
   setStartingPoint,
@@ -29,16 +33,28 @@ const startingPointValidator = vine.compile(
 )
 
 /**
- * The prototype has no verification: an attendee taps their name and a
- * cookie remembers the choice on that device, one cookie per meetup.
+ * The prototype has no verification: an attendee taps their name and
+ * that claims them for this device. The claim token is stored on the
+ * attendee and in the device's cookie (one cookie per meetup), so nobody
+ * else can take that name until this device says "Not me".
  */
 function identityCookie(meetup: Meetup) {
   return `me_${meetup.id}`
 }
 
+function sameToken(given: string, expected: string): boolean {
+  const a = Buffer.from(given)
+  const b = Buffer.from(expected)
+  return a.length === b.length && timingSafeEqual(a, b)
+}
+
 function currentAttendee({ request }: HttpContext, meetup: Meetup): Attendee | null {
-  const attendeeId = request.encryptedCookie(identityCookie(meetup))
-  return meetup.attendees.find((attendee) => attendee.id === attendeeId) ?? null
+  const value = request.encryptedCookie(identityCookie(meetup))
+  if (typeof value !== 'string') return null
+  const [attendeeId, token] = value.split('.')
+  const attendee = meetup.attendees.find((candidate) => candidate.id === attendeeId)
+  if (!attendee?.claimToken || !token || !sameToken(token, attendee.claimToken)) return null
+  return attendee
 }
 
 async function loadMeetup({ params }: HttpContext): Promise<Meetup | null> {
@@ -83,32 +99,59 @@ export default class MeetupsController {
         { value: 'cycling', label: 'Bike' },
       ],
       geoError: ctx.session.flashMessages.get('geoError'),
+      claimError: ctx.session.flashMessages.get('claimError'),
     })
   }
 
-  /** "That's me": remember which attendee this device belongs to. */
+  /** "That's me": claim an attendee for this device, if nobody else has. */
   async claim(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
+    const back = () => ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
 
     const { attendee_id: attendeeId } = await ctx.request.validateUsing(claimValidator)
-    if (!meetup.attendees.some((attendee) => attendee.id === attendeeId)) {
-      return ctx.response.badRequest()
+    const attendee = meetup.attendees.find((candidate) => candidate.id === attendeeId)
+    if (!attendee) return ctx.response.badRequest()
+
+    // One person per device: say "Not me" before becoming someone else.
+    const me = currentAttendee(ctx, meetup)
+    if (me) {
+      if (me.id !== attendee.id) {
+        ctx.session.flash(
+          'claimError',
+          `You're ${me.fullName} on this device. Tap "Not ${firstName(me.fullName)}?" first.`
+        )
+      }
+      return back()
     }
 
-    ctx.response.encryptedCookie(identityCookie(meetup), attendeeId, {
+    const token = isClaimable(attendee) ? await claimAttendee(attendee) : null
+    if (!token) {
+      ctx.session.flash(
+        'claimError',
+        `Someone has already responded as ${attendee.fullName}. Tap your own name.`
+      )
+      return back()
+    }
+
+    ctx.response.encryptedCookie(identityCookie(meetup), `${attendee.id}.${token}`, {
       maxAge: '90d',
       httpOnly: true,
       sameSite: 'lax',
     })
-    return ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
+    return back()
   }
 
-  /** "Not you?": forget the choice on this device. */
+  /**
+   * "Not you?": release the attendee this device claimed. They go back to
+   * not having responded, so whoever they really are can claim them.
+   */
   async forget(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
 
+    const me = currentAttendee(ctx, meetup)
+    if (me) await releaseAttendee(me)
     ctx.response.clearCookie(identityCookie(meetup))
     return ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
   }
@@ -173,6 +216,11 @@ export default class MeetupsController {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
     const view = meetupView(meetup)
-    return { waiting_on: view.waiting_on, everyone_in: view.everyone_in }
+    return {
+      waiting_on: view.waiting_on,
+      everyone_in: view.everyone_in,
+      // Lets an open page notice claims made on other devices.
+      presence: view.attendees.map((attendee) => attendee.presence),
+    }
   }
 }

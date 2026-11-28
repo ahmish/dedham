@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Page } from 'playwright'
+import env from '#start/env'
 import Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
 import { createMeetup } from '#services/meetup_service'
@@ -254,5 +255,70 @@ test.group('Starting point | changing it', (group) => {
 
     assert.equal(await page.locator('.meetup__chosen').innerText(), 'Somerville, MA')
     assert.isFalse(await saveButton(page).isDisabled())
+  })
+})
+
+/**
+ * Two devices on the same link. What each one shows comes from the
+ * server, so a claim or "Not me" on one appears on the other.
+ */
+test.group('Starting point | two devices', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
+
+  test('a name claimed on one device cannot be taken on another, until "Not me"', async ({
+    visit,
+    browser,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const phone = await openAsSara(visit, meetup)
+    await phone.getByLabel('Walk', { exact: true }).check()
+    await searchAndChoose(phone, 'Somerville', 'Somerville')
+    await saveButton(phone).click()
+    await waitForSaved(phone)
+
+    const laptopContext = await browser.newContext()
+    const laptop = await laptopContext.newPage()
+    await laptop.goto(`${baseUrl}/m/${meetup.linkToken}`)
+    const saraRow = laptop.locator('.meetup__person', { hasText: 'Sara Khan' })
+    assert.equal(await laptop.getByRole('button', { name: "I'm Sara Khan" }).count(), 0)
+    assert.include(await saraRow.innerText(), 'Ready')
+    assert.notInclude(await laptop.content(), 'Somerville')
+
+    // The phone says it isn't Sara after all.
+    await phone.getByRole('link', { name: 'Change' }).click()
+    await phone.getByRole('button', { name: 'Not Sara?' }).click()
+    await phone.getByRole('button', { name: "I'm Sara Khan" }).waitFor()
+
+    // The laptop notices without anyone reloading it, and Sara is free again.
+    await laptop.getByRole('button', { name: "I'm Sara Khan" }).waitFor({ timeout: 10_000 })
+    assert.include(await saraRow.innerText(), "Hasn't responded yet")
+
+    const sara = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+    assert.equal(sara.state, 'invited')
+    assert.isNull(sara.originLabel)
+    assert.isNull(sara.claimToken)
+  })
+
+  test('a name claimed but not yet answered shows as being answered elsewhere', async ({
+    visit,
+    browser,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    await openAsSara(visit, meetup)
+
+    const laptopContext = await browser.newContext()
+    const laptop = await laptopContext.newPage()
+    await laptop.goto(`${baseUrl}/m/${meetup.linkToken}`)
+
+    assert.equal(await laptop.getByRole('button', { name: "I'm Sara Khan" }).count(), 0)
+    assert.include(
+      await laptop.locator('.meetup__person', { hasText: 'Sara Khan' }).innerText(),
+      'Responding…'
+    )
+    assert.equal(await laptop.getByRole('button', { name: "I'm Dev Patel" }).count(), 1)
   })
 })

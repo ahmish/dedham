@@ -144,18 +144,20 @@ Alpine.data('startingPoint', function (suggestUrl) {
 })
 
 /**
- * Notices when someone else responds and refreshes the page, so the
- * waiting list empties in front of people. Off while you're editing.
+ * Notices when anyone claims a name, responds or says "Not me" on
+ * another device, and reloads so the page shows the server's current
+ * state. Off while you're editing, and once everyone has responded.
  */
-Alpine.data('meetupWatch', function (statusUrl, waitingCount, active) {
+Alpine.data('meetupWatch', function (statusUrl, presence, active) {
   return {
     init() {
-      if (!active || waitingCount === 0) return
+      const everyoneIn = presence.split(',').every((p) => p === 'responded')
+      if (!active || everyoneIn) return
       const timer = setInterval(async () => {
         const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
         if (!response.ok) return
-        const { waiting_on: waitingOn } = await response.json()
-        if (waitingOn.length !== waitingCount) {
+        const body = await response.json()
+        if (body.presence.join(',') !== presence) {
           clearInterval(timer)
           window.location.reload()
         }
