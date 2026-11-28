@@ -11,127 +11,70 @@
       <h1 class="pc-lead">{{ meetup.title }}</h1>
       <p class="meetup__time">{{ meetup.time_label }}</p>
 
-      @if(!me)
-        {{-- Step 1: who are you? No verification in the prototype. --}}
-        <section class="meetup__panel" aria-labelledby="who-heading">
-          <h2 id="who-heading" class="meetup__panel-title">Which one are you?</h2>
-          <div class="meetup__choices">
-            @each(person in meetup.attendees)
-              @form({ route: 'meetups.claim', routeParams: { token }, method: 'POST' })
-                <input type="hidden" name="attendee_id" value="{{ person.attendee_id }}" />
-                <button type="submit" class="btn btn--secondary btn--block">{{ person.full_name }}</button>
-              @end
-            @end
-          </div>
-        </section>
-      @elseif(editing)
-        {{-- Step 2: where are you coming from? --}}
-        <section class="meetup__panel" aria-labelledby="start-heading">
-          <h2 id="start-heading" class="meetup__panel-title">
-            {{ me.firstName }}, where are you coming from?
-          </h2>
-          <p class="meetup__hint">Only you see this. Others just see that you've responded.</p>
-
-          @if(geoError)
-            <p class="meetup__error" role="alert">{{ geoError }}</p>
-          @end
-
-          @form({
-            route: 'meetups.start',
-            routeParams: { token },
-            method: 'POST',
-            'x-data': `startingPoint('${route('meetups.places', { token })}')`,
-            class: 'meetup__form',
-          })
-            <fieldset class="meetup__modes">
-              <legend class="tag">Getting there</legend>
-              @each(mode in travelModes)
-                <label class="meetup__mode">
-                  <input
-                    type="radio"
-                    name="travel_mode"
-                    value="{{ mode.value }}"
-                    x-model="travelMode"
-                    required
-                    {{ me.travelMode === mode.value ? 'checked' : '' }}
-                  />
-                  <span>{{ mode.label }}</span>
-                </label>
-              @end
-            </fieldset>
-
-            <div class="meetup__where">
-              <button type="button" class="btn btn--secondary btn--block" x-on:click="useMyLocation()">
-                Use my current location
-              </button>
-              <div class="meetup__or tag">or</div>
-              <input
-                type="search"
-                class="meetup__search"
-                placeholder="Search a town or address"
-                autocomplete="off"
-                aria-label="Search a town or address"
-                x-model="query"
-                x-on:input="typed()"
-              />
-              <ul class="meetup__suggestions" x-show="suggestions.length" x-cloak>
-                <template x-for="s in suggestions" :key="s.placeId">
-                  <li>
-                    <button type="button" x-on:click="choose(s)">
-                      <span class="meetup__suggestion-main" x-text="s.mainText"></span>
-                      <span class="meetup__suggestion-sub" x-text="s.secondaryText"></span>
-                    </button>
-                  </li>
-                </template>
-              </ul>
-              <p class="meetup__chosen" x-show="chosenText" x-cloak x-text="chosenText"></p>
-              <p class="meetup__error" x-show="problem" x-cloak x-text="problem" role="alert"></p>
-            </div>
-
-            <input type="hidden" name="place_id" :value="placeId" />
-            <input type="hidden" name="session_token" :value="sessionToken" />
-            <input type="hidden" name="lat" :value="lat" />
-            <input type="hidden" name="lng" :value="lng" />
-
-            <button type="submit" class="btn btn--primary btn--block" :disabled="!ready">
-              Save
-            </button>
-          @end
-
-          @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me' })
-            <button type="submit" class="meetup__link">Not {{ me.firstName }}?</button>
-          @end
-        </section>
-      @else
-        {{-- Responded: your own starting point, and nobody else's. --}}
-        <section class="meetup__panel meetup__panel--done">
-          <p class="meetup__mine">
-            You're coming from <strong>{{ me.startingPoint }}</strong>.
-            <a class="meetup__link" href="{{ route('meetups.show', { token }) }}?change=1">Change</a>
-          </p>
-        </section>
-      @end
-
+      {{--
+        One list does everything: tap your name (no verification in the
+        prototype), then your row opens to ask where you're coming from.
+        Your starting point appears only in your own row.
+      --}}
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
         x-data="meetupWatch('{{ route('meetups.status', { token }) }}', {{ meetup.waiting_on.length }}, {{ !editing }})"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
+        @if(!me)
+          <p class="meetup__hint meetup__hint--lead">Tap your name to respond.</p>
+        @end
+
         <ul class="meetup__list">
           @each(person in meetup.attendees)
-            <li class="meetup__person">
-              <span class="meetup__name">
-                {{ person.full_name }}
-                @if(me && person.attendee_id === me.id)
-                  <span class="meetup__role">you</span>
-                @elseif(person.role === 'organiser')
-                  <span class="meetup__role">organiser</span>
+            @let(isMe = me && person.attendee_id === me.id)
+            <li class="meetup__person {{ isMe ? 'meetup__person--me' : '' }}">
+              <div class="meetup__row">
+                @if(!me)
+                  @form({ route: 'meetups.claim', routeParams: { token }, method: 'POST', class: 'meetup__claim' })
+                    <input type="hidden" name="attendee_id" value="{{ person.attendee_id }}" />
+                    <button type="submit" class="meetup__claim-button" aria-label="I'm {{ person.full_name }}">
+                      <span class="meetup__name">
+                        {{ person.full_name }}
+                        @if(person.role === 'organiser')
+                          <span class="meetup__role">organiser</span>
+                        @end
+                      </span>
+                      <span class="meetup__state" data-state="{{ person.state }}">
+                        {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
+                      </span>
+                    </button>
+                  @end
+                @else
+                  <span class="meetup__name">
+                    {{ person.full_name }}
+                    @if(isMe)
+                      <span class="meetup__role">you</span>
+                    @elseif(person.role === 'organiser')
+                      <span class="meetup__role">organiser</span>
+                    @end
+                  </span>
+                  <span class="meetup__state" data-state="{{ person.state }}">
+                    {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
+                  </span>
                 @end
-              </span>
-              <span class="meetup__state" data-state="{{ person.state }}">
-                {{ person.state === 'invited' ? "Hasn't responded yet" : 'Ready' }}
-              </span>
+              </div>
+
+              @if(isMe && editing)
+                <div class="meetup__mine meetup__mine--editing">
+                  <h3 class="meetup__panel-title">Where are you coming from?</h3>
+                  @include('partials/starting_point_form')
+                  @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me' })
+                    <button type="submit" class="meetup__link">Not {{ me.firstName }}?</button>
+                  @end
+                </div>
+              @elseif(isMe)
+                <p class="meetup__mine">
+                  Coming from <strong>{{ me.startingPoint }}</strong>.
+                  <a class="meetup__link" href="{{ route('meetups.show', { token }) }}?change=1">Change</a>
+                </p>
+              @end
             </li>
           @end
         </ul>

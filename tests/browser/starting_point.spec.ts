@@ -27,14 +27,17 @@ function attendee(meetup: Meetup, fullName: string) {
 /** Open the link and tap "Sara Khan". */
 async function openAsSara(visit: (url: string) => Promise<Page>, meetup: Meetup) {
   const page = await visit(`/m/${meetup.linkToken}`)
-  await page.getByRole('button', { name: 'Sara Khan' }).click()
-  await page.getByRole('heading', { name: 'Sara, where are you coming from?' }).waitFor()
+  await page.getByRole('button', { name: "I'm Sara Khan" }).click()
+  await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
   return page
 }
 
 const search = (page: Page) => page.getByRole('searchbox', { name: 'Search a town or address' })
 const suggestions = (page: Page) => page.locator('.meetup__suggestions li button')
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save' })
+/** Your own row once saved: "Coming from Somerville, MA, on foot. Change" */
+const saved = (page: Page) => page.locator('p.meetup__mine')
+const waitForSaved = (page: Page) => saved(page).waitFor()
 
 async function searchAndChoose(page: Page, query: string, choice: string) {
   await search(page).fill(query)
@@ -59,11 +62,11 @@ test.group('Starting point | search', (group) => {
       await searchAndChoose(page, query, query.split(' ')[0])
       await saveButton(page).click()
 
-      await page.getByText("You're coming from").waitFor()
-      assert.include(await page.locator('.meetup__mine').innerText(), words)
-      const saved = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
-      assert.equal(saved.travelMode, mode)
-      assert.equal(saved.state, 'responded')
+      await waitForSaved(page)
+      assert.include(await saved(page).innerText(), words)
+      const sara = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+      assert.equal(sara.travelMode, mode)
+      assert.equal(sara.state, 'responded')
     })
 
   test('a search with no matches says so instead of showing nothing', async ({ visit, assert }) => {
@@ -152,8 +155,8 @@ test.group('Starting point | current location', (group) => {
     await page.getByText('Your current location').waitFor()
     await saveButton(page).click()
 
-    await page.getByText("You're coming from").waitFor()
-    assert.include(await page.locator('.meetup__mine').innerText(), 'Somerville, MA, on foot')
+    await waitForSaved(page)
+    assert.include(await saved(page).innerText(), 'Somerville, MA, on foot')
   }).with([{ label: 'Walking' }])
 
   test('a refused location request explains what to do instead', async ({ visit, assert }) => {
@@ -179,14 +182,14 @@ test.group('Starting point | changing it', (group) => {
     await page.getByLabel('Walk', { exact: true }).check()
     await searchAndChoose(page, 'Somerville', 'Somerville')
     await saveButton(page).click()
-    await page.getByText("You're coming from").waitFor()
+    await waitForSaved(page)
 
     await page.getByRole('link', { name: 'Change' }).click()
     assert.isTrue(await page.getByLabel('Walk', { exact: true }).isChecked())
 
     await searchAndChoose(page, 'Kendall', 'Kendall')
     await saveButton(page).click()
-    await page.getByText("You're coming from").waitFor()
-    assert.include(await page.locator('.meetup__mine').innerText(), 'Cambridge, MA, on foot')
+    await waitForSaved(page)
+    assert.include(await saved(page).innerText(), 'Cambridge, MA, on foot')
   })
 })

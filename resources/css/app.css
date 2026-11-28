@@ -946,11 +946,57 @@ input {
   border-top: 1px solid var(--line);
 }
 .meetup__person {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.meetup__row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
+}
+/* Before you've picked your name, each row is a tap target. */
+.meetup__claim {
+  flex: 1;
+  margin: -12px -8px;
+}
+.meetup__claim-button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.meetup__claim-button:hover,
+.meetup__claim-button:focus-visible {
+  background: var(--paper);
+}
+.meetup__hint--lead {
+  margin: 0;
+}
+/* Your own row: your starting point, or the form to set it. */
+.meetup__person--me {
+  padding-left: 12px;
+  padding-right: 12px;
+  margin: 0 -12px;
+  border-radius: var(--r);
+  background: var(--paper);
+}
+.meetup__mine--editing {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+.meetup__mine:not(.meetup__mine--editing) {
+  margin-top: 6px;
+  color: var(--muted);
 }
 .meetup__name {
   font-weight: 500;
@@ -1141,6 +1187,9 @@ input {
 }
 .meetup__mine {
   margin: 0;
+}
+.meetup__mine strong {
+  color: var(--ink);
 }
 .meetup__link {
   margin-left: 4px;
