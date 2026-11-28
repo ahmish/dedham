@@ -1,55 +1,63 @@
 # Render Blueprint: https://render.com/docs/blueprint-spec
 #
-# One environment: production. main deploys automatically, but only after
-# every GitHub check on the commit (the CI workflow) has passed. More
-# environments get added as the app grows.
+# Project "dedham" with one environment, Production. main deploys
+# automatically, but only after every GitHub check on the commit (the CI
+# workflow) has passed. More environments get added as the app grows.
+#
+# Auto-sync is off for this Blueprint: changes to this file take effect only
+# after a plan is reviewed and approved in Render (blueprint syncs deploy
+# without waiting for CI).
 #
 # Not here yet, added with the changes that need them:
 # - a background worker (no jobs exist yet)
 # - paid plans: free web instances spin down when idle; the free database
 #   has no backups and expires 30 days after creation unless upgraded
 
-services:
-  - type: web
-    name: dedham
-    runtime: node
-    plan: free
-    region: virginia
-    branch: main
-    autoDeployTrigger: checksPass
-    # NODE_ENV=production would make a plain `npm ci` skip devDependencies,
-    # which the build needs, hence --include=dev.
-    buildCommand: npm ci --include=dev && node ace build && cd build && npm ci --omit=dev
-    # Migrations run at start: pre-deploy commands need a paid plan.
-    startCommand: cd build && node ace migration:run --force && node bin/server.js
-    healthCheckPath: /health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: HOST
-        value: 0.0.0.0
-      # PORT is set by Render.
-      - key: LOG_LEVEL
-        value: info
-      - key: APP_KEY
-        generateValue: true
-      # Set in the Render dashboard: the service's onrender.com URL
-      # (or custom domain), which isn't known until the service exists.
-      - key: APP_URL
-        sync: false
-      - key: SESSION_DRIVER
-        value: cookie
-      - key: DATABASE_URL
-        fromDatabase:
-          name: dedham-db
-          property: connectionString
+projects:
+  - name: dedham
+    environments:
+      - name: Production
+        services:
+          - type: web
+            name: dedham
+            runtime: node
+            plan: free
+            region: virginia
+            branch: main
+            autoDeployTrigger: checksPass
+            # NODE_ENV=production would make a plain `npm ci` skip devDependencies,
+            # which the build needs, hence --include=dev.
+            buildCommand: npm ci --include=dev && node ace build && cd build && npm ci --omit=dev
+            # Migrations run at start: pre-deploy commands need a paid plan.
+            startCommand: cd build && node ace migration:run --force && node bin/server.js
+            healthCheckPath: /health
+            envVars:
+              - key: NODE_ENV
+                value: production
+              - key: HOST
+                value: 0.0.0.0
+              # PORT is set by Render.
+              - key: LOG_LEVEL
+                value: info
+              - key: APP_KEY
+                generateValue: true
+              # Set in the Render dashboard: the service's onrender.com URL
+              # (or custom domain), which isn't known until the service exists.
+              - key: APP_URL
+                sync: false
+              - key: SESSION_DRIVER
+                value: cookie
+              - key: DATABASE_URL
+                fromDatabase:
+                  name: dedham-db
+                  property: connectionString
 
-databases:
-  - name: dedham-db
-    plan: free
-    region: virginia
-    postgresMajorVersion: "17"
-    databaseName: dedham
-    user: dedham
-    # Private network only: no access from outside Render.
-    ipAllowList: []
+        databases:
+          - name: dedham-db
+            plan: free
+            region: virginia
+            postgresMajorVersion: "17"
+            databaseName: dedham
+            user: dedham
+            # Private network only: no access from outside Render.
+            ipAllowList: []
