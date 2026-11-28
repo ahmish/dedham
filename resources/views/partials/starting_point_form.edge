@@ -13,6 +13,7 @@
   routeParams: { token },
   method: 'POST',
   'x-data': `startingPoint('${route('meetups.places', { token })}')`,
+  'data-saved-place': me.savedPlace ?? '',
   class: 'meetup__form',
 })
   <fieldset class="meetup__modes">
@@ -64,6 +65,7 @@
   <input type="hidden" name="session_token" :value="sessionToken" />
   <input type="hidden" name="lat" :value="lat" />
   <input type="hidden" name="lng" :value="lng" />
+  <input type="hidden" name="keep_saved_place" :value="keepSavedPlace ? '1' : ''" />
 
   <button type="submit" class="btn btn--primary btn--block" :disabled="!ready">
     Save

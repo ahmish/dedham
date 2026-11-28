@@ -176,20 +176,83 @@ test.group('Starting point | current location', (group) => {
 test.group('Starting point | changing it', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('Change keeps the saved travel mode and saves a new place', async ({ visit, assert }) => {
-    const meetup = await demoMeetup()
+  /** Sara saves walking from Somerville, then taps Change. */
+  async function savedThenChange(visit: (url: string) => Promise<Page>, meetup: Meetup) {
     const page = await openAsSara(visit, meetup)
     await page.getByLabel('Walk', { exact: true }).check()
     await searchAndChoose(page, 'Somerville', 'Somerville')
     await saveButton(page).click()
     await waitForSaved(page)
-
     await page.getByRole('link', { name: 'Change' }).click()
+    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    return page
+  }
+
+  test('Change starts from the saved travel mode and place', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
+
     assert.isTrue(await page.getByLabel('Walk', { exact: true }).isChecked())
+    assert.equal(await search(page).inputValue(), 'Somerville, MA')
+    assert.equal(await page.locator('.meetup__chosen').innerText(), 'Somerville, MA')
+    assert.isFalse(await saveButton(page).isDisabled(), 'can save without searching again')
+  })
+
+  test('changing only the travel mode keeps the saved place', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
+    const before = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+
+    await page.getByLabel('Bike', { exact: true }).check()
+    await saveButton(page).click()
+    await waitForSaved(page)
+
+    assert.include(await saved(page).innerText(), 'Somerville, MA, by bike')
+    const after = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+    assert.equal(after.travelMode, 'cycling')
+    assert.equal(after.originLat, before.originLat)
+    assert.equal(after.originLng, before.originLng)
+  })
+
+  test('saving again unchanged keeps everything as it was', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
+
+    await saveButton(page).click()
+    await waitForSaved(page)
+
+    assert.include(await saved(page).innerText(), 'Somerville, MA, on foot')
+  })
+
+  test('choosing another place replaces the saved one', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
 
     await searchAndChoose(page, 'Kendall', 'Kendall')
     await saveButton(page).click()
     await waitForSaved(page)
+
     assert.include(await saved(page).innerText(), 'Cambridge, MA, on foot')
+  })
+
+  test('editing the pre-filled place means choosing a new one', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
+
+    await search(page).fill('Provid')
+    assert.isTrue(await saveButton(page).isDisabled())
+    assert.isFalse(await page.locator('.meetup__chosen').isVisible())
+  })
+
+  test('a refused location request leaves the saved place chosen', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await savedThenChange(visit, meetup)
+    await page.context().clearPermissions()
+
+    await page.getByRole('button', { name: 'Use my current location' }).click()
+    await page.getByRole('alert').waitFor()
+
+    assert.equal(await page.locator('.meetup__chosen').innerText(), 'Somerville, MA')
+    assert.isFalse(await saveButton(page).isDisabled())
   })
 })

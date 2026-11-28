@@ -264,6 +264,83 @@ test.group('Saying where you are coming from | each way of getting there', (grou
   })
 })
 
+test.group('Changing where you are coming from', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  async function sarasSaved(client: any, meetup: Meetup) {
+    const sara = person(meetup, 'Sara Khan')
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walking', place_id: 'fake-somerville' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+    return sara
+  }
+
+  test('the Change form is filled in with the saved place and travel mode', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = await sarasSaved(client, meetup)
+
+    const page = await client
+      .get(`/m/${meetup.linkToken}?change=1`)
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+
+    page.assertTextIncludes('data-saved-place="Somerville, MA"')
+    assert.match(page.text(), /value="walking"[^>]*checked/)
+  })
+
+  test('the saved place is never filled in for anyone else', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    await sarasSaved(client, meetup)
+
+    const devsPage = await client
+      .get(`/m/${meetup.linkToken}`)
+      .withEncryptedCookie(cookieFor(meetup), person(meetup, 'Dev Patel').id)
+
+    devsPage.assertTextIncludes('Where are you coming from?')
+    assert.notInclude(devsPage.text(), 'Somerville')
+  })
+
+  test('keeping the saved place changes only the travel mode', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const sara = await sarasSaved(client, meetup)
+    const before = await Attendee.findOrFail(sara.id)
+
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'cycling', keep_saved_place: '1' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    const after = await Attendee.findOrFail(sara.id)
+    assert.equal(after.travelMode, 'cycling')
+    assert.equal(after.originLabel, 'Somerville, MA')
+    assert.equal(after.originLat, before.originLat)
+    assert.equal(after.originLng, before.originLng)
+  })
+
+  test('"keep the saved place" with nothing saved asks for a place', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walking', keep_saved_place: '1' })
+      .withEncryptedCookie(cookieFor(meetup), sara.id)
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertFlashMessage('geoError', 'Choose a place or use your current location.')
+    const unchanged = await Attendee.findOrFail(sara.id)
+    assert.equal(unchanged.state, 'invited')
+  })
+})
+
 test.group('Waiting for everyone', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 

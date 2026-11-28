@@ -48,14 +48,28 @@ Alpine.data('startingPoint', function (suggestUrl) {
     lng: '',
     chosenText: '',
     problem: '',
+    // Changing a saved starting point starts from it: the place is filled
+    // in and kept unless another one is chosen.
+    keepSavedPlace: false,
+    savedPlace: '',
+    init() {
+      this.savedPlace = this.$el.dataset.savedPlace ?? ''
+      if (this.savedPlace) {
+        this.keepSavedPlace = true
+        this.query = this.savedPlace
+        this.chosenText = this.savedPlace
+      }
+    },
     get ready() {
-      return Boolean(this.travelMode && (this.placeId || (this.lat && this.lng)))
+      return Boolean(
+        this.travelMode && (this.keepSavedPlace || this.placeId || (this.lat && this.lng))
+      )
     },
     searchTimer: null,
     /** Every keystroke in the search box. */
     typed() {
       // Typing after choosing a place means looking for a different one.
-      if (this.placeId || this.lat) this.clearChoice()
+      if (this.placeId || this.lat || this.keepSavedPlace) this.clearChoice()
       this.problem = ''
       clearTimeout(this.searchTimer)
       this.searchTimer = setTimeout(() => this.search(), 250)
@@ -84,12 +98,14 @@ Alpine.data('startingPoint', function (suggestUrl) {
       }
     },
     clearChoice() {
+      this.keepSavedPlace = false
       this.placeId = ''
       this.lat = ''
       this.lng = ''
       this.chosenText = ''
     },
     choose(suggestion) {
+      this.keepSavedPlace = false
       this.placeId = suggestion.placeId
       this.lat = ''
       this.lng = ''
@@ -104,9 +120,11 @@ Alpine.data('startingPoint', function (suggestUrl) {
         this.problem = "Your browser can't share its location. Search instead."
         return
       }
+      const before = this.chosenText
       this.chosenText = 'Finding you…'
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          this.keepSavedPlace = false
           this.placeId = ''
           this.lat = String(position.coords.latitude)
           this.lng = String(position.coords.longitude)
@@ -115,7 +133,8 @@ Alpine.data('startingPoint', function (suggestUrl) {
           this.suggestions = []
         },
         () => {
-          this.chosenText = ''
+          // Whatever was chosen before still stands.
+          this.chosenText = before
           this.problem = "Couldn't get your location. Search instead."
         },
         { enableHighAccuracy: false, timeout: 10000 }

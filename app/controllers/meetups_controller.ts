@@ -23,6 +23,8 @@ const startingPointValidator = vine.compile(
     session_token: vine.string().maxLength(64).optional(),
     lat: vine.number().min(-90).max(90).optional(),
     lng: vine.number().min(-180).max(180).optional(),
+    // Keep the saved place (e.g. only the travel mode changed).
+    keep_saved_place: vine.boolean().optional(),
   })
 )
 
@@ -70,6 +72,8 @@ export default class MeetupsController {
         firstName: firstName(me.fullName),
         startingPoint: startingPointWords(me),
         travelMode: me.travelMode,
+        // Pre-fills the form when changing a saved starting point.
+        savedPlace: me.originLabel,
       },
       editing: Boolean(me) && (!startingPointWords(me!) || ctx.request.input('change') === '1'),
       travelModes: [
@@ -125,6 +129,11 @@ export default class MeetupsController {
         if (!place)
           throw new GeoUnavailableError("We couldn't find that place. Try another search.")
         await setStartingPoint(me, { place, travelMode: input.travel_mode })
+      } else if (input.keep_saved_place && me.originLat !== null && me.originLng !== null) {
+        await setStartingPoint(me, {
+          place: { lat: me.originLat, lng: me.originLng, label: me.originLabel ?? '' },
+          travelMode: input.travel_mode,
+        })
       } else if (input.lat !== undefined && input.lng !== undefined) {
         const label = await geo().labelFor(input.lat, input.lng)
         await setStartingPoint(me, {
