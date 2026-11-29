@@ -304,6 +304,76 @@ test.group('Proposing a place | when there is no place to propose', (group) => {
   })
 })
 
+test.group('Proposing a place | a venue preference', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  async function dinner(venuePreference: string) {
+    return createMeetup({
+      intent: 'dinner',
+      venuePreference,
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
+      organiserStartingPoint: {
+        place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
+      },
+      time: { timezone: 'America/New_York', start: '2026-12-01T19:00:00-05:00' },
+    })
+  }
+
+  test('only places matching it are compared, fairest first', async ({ client, assert }) => {
+    const meetup = await dinner('Italian')
+    await respond(client, meetup, 'Sara Khan', 'fake-kendall-square')
+    await respond(client, meetup, 'Dev Patel', 'fake-providence')
+
+    const found = await candidates(meetup)
+    assert.isAbove(found.length, 0)
+    for (const venue of found) {
+      assert.equal(venue.venueDetails().kind, 'Italian restaurant')
+      assert.isTrue(venue.matchesPreference)
+    }
+    const body = await getMeetup(meetup)
+    assert.equal(body.meetup.venue_preference, 'Italian')
+    assert.isTrue(body.proposal.matches_preference)
+    assert.notInclude(body.summary, 'Nothing matching')
+    const page = await pageAs(client, meetup, 'Sara Khan')
+    page.assertTextIncludes('Looking for: Italian')
+  })
+
+  test('when nothing matching is fair for everyone, any place of the kind is proposed, and it says so', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await dinner('Ethiopian')
+    await respond(client, meetup, 'Sara Khan', 'fake-kendall-square')
+    await respond(client, meetup, 'Dev Patel', 'fake-providence')
+
+    const found = await candidates(meetup)
+    assert.isAbove(found.length, 0)
+    assert.isFalse(found[0].matchesPreference)
+    const body = await getMeetup(meetup)
+    assert.isFalse(body.proposal.matches_preference)
+    assert.include(
+      body.summary,
+      'Nothing matching "Ethiopian" was fair for everyone, so this is the fairest restaurant found.'
+    )
+    assert.include(
+      textOf(await pageAs(client, meetup, 'Sara Khan')),
+      'Nothing matching "Ethiopian"'
+    )
+  })
+
+  test('without one, places carry no preference match', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    await respond(client, meetup, 'Sara Khan', 'fake-kendall-square')
+    await respond(client, meetup, 'Dev Patel', 'fake-providence')
+    const [venue] = await candidates(meetup)
+    assert.isNull(venue.matchesPreference)
+    const body = await getMeetup(meetup)
+    assert.isNull(body.meetup.venue_preference)
+    assert.isNull(body.proposal.matches_preference)
+  })
+})
+
 async function getMeetup(meetup: Meetup) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
   const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp/test-mcp-secret`

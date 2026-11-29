@@ -190,25 +190,44 @@ export class GoogleGeoProvider implements GeoProvider {
     return result ? townLabel(result.address_components) : 'Your current location'
   }
 
-  async searchVenues(center: LatLng, radiusMeters: number, kind: VenueKind): Promise<Venue[]> {
-    const body = await this.json('https://places.googleapis.com/v1/places:searchNearby', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Goog-FieldMask': VENUE_FIELDS.join(','),
-      },
-      body: JSON.stringify({
-        includedPrimaryTypes: VENUE_TYPES[kind],
-        maxResultCount: 20,
-        rankPreference: 'POPULARITY',
-        locationRestriction: {
-          circle: {
-            center: { latitude: center.lat, longitude: center.lng },
-            radius: Math.min(Math.max(radiusMeters, 1), 50000),
-          },
+  /**
+   * Nearby Search by place type; with a preference, Text Search for the
+   * preference instead (it is the only search that takes words). Both are
+   * billed at the same Pro tier with the same Pro-only field mask.
+   */
+  async searchVenues(
+    center: LatLng,
+    radiusMeters: number,
+    kind: VenueKind,
+    preference?: string
+  ): Promise<Venue[]> {
+    const radius = Math.min(Math.max(radiusMeters, 1), 50000)
+    const request = (url: string, body: object) =>
+      this.json(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-FieldMask': VENUE_FIELDS.join(','),
         },
-      }),
-    })
+        body: JSON.stringify(body),
+      })
+    const body = preference
+      ? await request('https://places.googleapis.com/v1/places:searchText', {
+          textQuery: preference,
+          includedType: VENUE_TYPES[kind][0],
+          strictTypeFiltering: true,
+          pageSize: 20,
+          // Text Search only restricts to a rectangle: the square around the circle.
+          locationRestriction: { rectangle: boundingBox(center, radius) },
+        })
+      : await request('https://places.googleapis.com/v1/places:searchNearby', {
+          includedPrimaryTypes: VENUE_TYPES[kind],
+          maxResultCount: 20,
+          rankPreference: 'POPULARITY',
+          locationRestriction: {
+            circle: { center: { latitude: center.lat, longitude: center.lng }, radius },
+          },
+        })
     return (body.places ?? [])
       .filter((place: any) => place.location && place.businessStatus !== 'CLOSED_PERMANENTLY')
       .filter((place: any) => place.businessStatus !== 'CLOSED_TEMPORARILY')
@@ -262,6 +281,16 @@ export class GoogleGeoProvider implements GeoProvider {
       })
     )
     return result
+  }
+}
+
+/** The square around a circle, as Text Search's locationRestriction takes it. */
+function boundingBox(center: LatLng, radiusMeters: number) {
+  const dLat = radiusMeters / 111_320
+  const dLng = radiusMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180))
+  return {
+    low: { latitude: center.lat - dLat, longitude: center.lng - dLng },
+    high: { latitude: center.lat + dLat, longitude: center.lng + dLng },
   }
 }
 

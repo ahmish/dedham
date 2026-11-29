@@ -1178,6 +1178,11 @@ input {
   opacity: 0.5;
   cursor: progress;
 }
+.meetup__preference {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 .meetup__error {
   margin: 0;
   color: #b42318;

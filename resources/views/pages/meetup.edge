@@ -10,6 +10,9 @@
 
       <h1 class="pc-lead">{{ view.meetup.title }}</h1>
       <p class="meetup__time">{{ view.meetup.time_label }}</p>
+      @if(view.meetup.venue_preference)
+        <p class="meetup__preference">Looking for: {{ view.meetup.venue_preference }}</p>
+      @end
 
       {{--
         The people section is swapped in place (see swapPeople in app.js):

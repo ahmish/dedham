@@ -47,7 +47,7 @@ export class AttendeeSchema extends BaseModel {
 }
 
 export class MeetupSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'intent', 'linkToken', 'proposalProblem', 'selectedCandidateId', 'startAt', 'status', 'timezone', 'title', 'updatedAt', 'windowEnd', 'windowStart'] as const
+  static $columns = ['createdAt', 'id', 'intent', 'linkToken', 'proposalProblem', 'selectedCandidateId', 'startAt', 'status', 'timezone', 'title', 'updatedAt', 'venuePreference', 'windowEnd', 'windowStart'] as const
   $columns = MeetupSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -71,6 +71,8 @@ export class MeetupSchema extends BaseModel {
   declare title: string
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+  @column()
+  declare venuePreference: string | null
   @column.dateTime()
   declare windowEnd: DateTime | null
   @column.dateTime()
@@ -78,7 +80,7 @@ export class MeetupSchema extends BaseModel {
 }
 
 export class VenueCandidateSchema extends BaseModel {
-  static $columns = ['address', 'createdAt', 'details', 'id', 'lat', 'lng', 'meetupId', 'name', 'placeId', 'rank', 'travelMinutes', 'updatedAt'] as const
+  static $columns = ['address', 'createdAt', 'details', 'id', 'lat', 'lng', 'matchesPreference', 'meetupId', 'name', 'placeId', 'rank', 'travelMinutes', 'updatedAt'] as const
   $columns = VenueCandidateSchema.$columns
   @column()
   declare address: string
@@ -92,6 +94,8 @@ export class VenueCandidateSchema extends BaseModel {
   declare lat: number
   @column()
   declare lng: number
+  @column()
+  declare matchesPreference: boolean | null
   @column()
   declare meetupId: string
   @column()

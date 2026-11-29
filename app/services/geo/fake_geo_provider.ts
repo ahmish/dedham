@@ -136,6 +136,9 @@ const VENUE_NAMES: Record<VenueKind, string[]> = {
   ],
 }
 
+/** Made-up cuisines for the made-up restaurants, so a preference can match some. */
+const CUISINES = ['Italian', 'Thai', 'Mexican', 'Indian', 'Sichuan', 'Greek']
+
 const KIND_WORDS: Record<VenueKind, string> = {
   cafe: 'Café',
   breakfast: 'Breakfast restaurant',
@@ -152,7 +155,7 @@ function fakeDetails(kind: VenueKind, i: number, lat: number, lng: number): Venu
   const opens = kind === 'bar' ? '4:00 PM' : '7:00 AM'
   const closes = kind === 'bar' ? '12:00 AM' : '6:00 PM'
   return {
-    kind: KIND_WORDS[kind],
+    kind: kind === 'restaurant' ? `${CUISINES[i % CUISINES.length]} restaurant` : KIND_WORDS[kind],
     rating: Math.round((3.8 + ((i * 7) % 11) / 10) * 10) / 10,
     ratingCount: 40 + ((i * 53) % 900),
     priceLevel: 1 + (i % 3),
@@ -204,10 +207,15 @@ export class FakeGeoProvider implements GeoProvider {
    * spiral), named by kind and addressed in the nearest demo town. The same
    * search always finds the same places.
    */
-  async searchVenues(center: LatLng, radiusMeters: number, kind: VenueKind): Promise<Venue[]> {
+  async searchVenues(
+    center: LatLng,
+    radiusMeters: number,
+    kind: VenueKind,
+    preference?: string
+  ): Promise<Venue[]> {
     const names = VENUE_NAMES[kind]
     const radiusKm = radiusMeters / 1000
-    return Promise.all(
+    const venues = await Promise.all(
       names.map(async (name, i) => {
         const distanceKm = radiusKm * Math.sqrt((i + 0.5) / names.length)
         const angle = i * 2.39996 // the golden angle, in radians
@@ -225,6 +233,15 @@ export class FakeGeoProvider implements GeoProvider {
           details: fakeDetails(kind, i, lat, lng),
         }
       })
+    )
+    if (!preference) return venues
+    // A preference matches places whose name or kind has one of its words.
+    const words = preference
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((word) => word.length >= 3)
+    return venues.filter((venue) =>
+      words.some((word) => `${venue.name} ${venue.details.kind}`.toLowerCase().includes(word))
     )
   }
 

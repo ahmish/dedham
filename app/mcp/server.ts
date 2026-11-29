@@ -13,7 +13,8 @@ import { GeoUnavailableError } from '#services/geo/types'
 /**
  * The organiser's assistant talks to the service through these tools.
  * Inputs are structured and strictly validated; the service never
- * interprets free text. Every result carries a plain-language summary
+ * interprets free text (a venue preference goes to the maps search as
+ * is, unread). Every result carries a plain-language summary
  * the assistant can relay as is.
  */
 
@@ -139,6 +140,18 @@ export function buildMcpServer(): McpServer {
           .max(24)
           .describe('The people invited, not including the organiser'),
         time,
+        venue_preference: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe(
+            'What kind of place the organiser wants, in their words, e.g. "Italian", "spicy food", ' +
+              '"quiet with outdoor seating". Passed to the maps search as is to pick the places to ' +
+              'compare; fairness still decides among them. If nothing matching is fair for everyone, ' +
+              'any place of the kind is proposed and the result says so. Leave out for no preference.'
+          ),
         organiser_origin: startingPoint
           .optional()
           .describe(
@@ -159,6 +172,7 @@ export function buildMcpServer(): McpServer {
         organiserStartingPoint,
         intent: input.intent,
         title: input.title,
+        venuePreference: input.venue_preference,
         organiserName: input.organiser_name,
         invitees: input.invitees.map((invitee) => ({ fullName: invitee.full_name })),
         time: input.time,

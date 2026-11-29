@@ -45,6 +45,8 @@ export interface StartingPoint {
 export interface CreateMeetupInput {
   title?: string
   intent: Intent
+  /** What kind of place, in the organiser's words: "Italian", "spicy food". */
+  venuePreference?: string
   organiserName: string
   invitees: { fullName: string }[]
   organiserStartingPoint?: StartingPoint
@@ -78,6 +80,7 @@ export async function createMeetup(input: CreateMeetupInput): Promise<Meetup> {
       linkToken: newLinkToken(),
       title,
       intent: input.intent,
+      venuePreference: input.venuePreference?.trim() || null,
       startAt: input.time.start ? DateTime.fromISO(input.time.start) : null,
       windowStart: input.time.window ? DateTime.fromISO(input.time.window.earliest) : null,
       windowEnd: input.time.window ? DateTime.fromISO(input.time.window.latest) : null,
@@ -197,7 +200,7 @@ async function saveProposal(
 ) {
   await VenueCandidate.query({ client: trx }).where('meetup_id', meetup.id).delete()
   const saved: VenueCandidate[] = []
-  for (const [index, { venue, minutes }] of (ranked ?? []).entries()) {
+  for (const [index, { venue, minutes, matchesPreference }] of (ranked ?? []).entries()) {
     saved.push(
       await VenueCandidate.create(
         {
@@ -209,6 +212,7 @@ async function saveProposal(
           lng: venue.lng,
           travelMinutes: minutes,
           details: venue.details,
+          matchesPreference,
           rank: index + 1,
         },
         { client: trx }

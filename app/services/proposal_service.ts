@@ -36,6 +36,8 @@ export interface RankedVenue {
   venue: Venue
   /** Minutes per attendee id. */
   minutes: Record<string, number>
+  /** Found by searching for the organiser's preference; null when there was none. */
+  matchesPreference: boolean | null
 }
 
 /** The proposed time: the agreed time, or the start of the window. */
@@ -75,8 +77,8 @@ export async function rankVenues(meetup: Meetup, attendees: Attendee[]): Promise
   const kind = VENUE_KINDS[meetup.intent] ?? 'cafe'
   const arriveBy = proposedTime(meetup)?.toJSDate()
 
-  const attempt = async (radius: number) => {
-    const found = await geo().searchVenues(center, radius, kind)
+  const attempt = async (radius: number, preference?: string) => {
+    const found = await geo().searchVenues(center, radius, kind, preference)
     const venues = found.slice(0, PLACES_CHECKED)
     if (venues.length === 0) return []
     const matrix = await geo().travelMinutes(origins, venues, arriveBy)
@@ -87,10 +89,20 @@ export async function rankVenues(meetup: Meetup, attendees: Attendee[]): Promise
       )
   }
 
-  let rows = await attempt(radiusMeters)
-  if (rows.length === 0) {
+  const wider = Math.min(radiusMeters * 2.5, 50000)
+  const search = async (preference?: string) => {
+    const rows = await attempt(radiusMeters, preference)
     // Nothing in the circle that everyone can reach: look further out once.
-    rows = await attempt(Math.min(radiusMeters * 2.5, 50000))
+    return rows.length > 0 ? rows : attempt(wider, preference)
+  }
+
+  const preference = meetup.venuePreference ?? undefined
+  let rows = await search(preference)
+  let matchesPreference: boolean | null = preference ? true : null
+  if (preference && rows.length === 0) {
+    // Nothing matching the preference that everyone can reach: any place of the kind.
+    rows = await search()
+    matchesPreference = false
   }
 
   return rows
@@ -99,6 +111,7 @@ export async function rankVenues(meetup: Meetup, attendees: Attendee[]): Promise
     .map((row) => ({
       venue: row.venue,
       minutes: Object.fromEntries(attendees.map((attendee, a) => [attendee.id, row.minutes[a]])),
+      matchesPreference,
     }))
 }
 

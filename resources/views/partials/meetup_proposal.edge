@@ -35,6 +35,9 @@
     <p class="meetup__venue-hours">Open {{ proposal.hours_that_day.split(': ').slice(1).join(': ') }} that day</p>
   @end
   <p class="meetup__reason">{{ proposal.reason }}</p>
+  @if(proposal.matches_preference === false)
+    <p class="meetup__hint">Nothing matching "{{ view.meetup.venue_preference }}" was fair for everyone, so this is the fairest {{ view.meetup.venue_word }} found.</p>
+  @end
 
   {{-- Map: venue.location here, plus the viewer's own starting point. --}}
 

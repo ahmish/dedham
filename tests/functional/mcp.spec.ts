@@ -162,6 +162,31 @@ test.group('create_meetup', (group) => {
     assert.isTrue(result.isError)
   })
 
+  test("passes along a venue preference in the organiser's words", async ({ assert }) => {
+    const client = await connect()
+    const result = await client.callTool({
+      name: 'create_meetup',
+      arguments: {
+        intent: 'dinner',
+        venue_preference: '  spicy food ',
+        organiser_name: 'Ahmed Abdalla',
+        invitees: [{ full_name: 'Sara Khan' }],
+        time: tuesdayAfternoon,
+      },
+    })
+    const { tools } = await client.listTools()
+    await client.close()
+
+    const meetup = body(result)
+    assert.equal(meetup.meetup.venue_preference, 'spicy food')
+    const stored = await Meetup.findOrFail(meetup.meetup.meetup_id)
+    assert.equal(stored.venuePreference, 'spicy food')
+    const create = tools.find((tool) => tool.name === 'create_meetup')!
+    const properties = create.inputSchema.properties as Record<string, unknown>
+    assert.property(properties, 'venue_preference')
+    assert.notInclude(create.inputSchema.required ?? [], 'venue_preference')
+  })
+
   test('takes an agreed start time instead of a window', async ({ assert }) => {
     const client = await connect()
     const result = await client.callTool({

@@ -101,6 +101,8 @@ export interface MeetupState {
     link_url: string
     /** "café", "restaurant", "bar": what is looked for. */
     venue_word: string
+    /** What kind of place the organiser asked for, in their words ("Italian"); null for any. */
+    venue_preference: string | null
   }
   /** Who is looking, once they have picked their name (the organiser, for the assistant). */
   viewer: {
@@ -141,8 +143,14 @@ export interface MeetupState {
     your_trip_minutes: number | null
     /** "About 25 min for you by car, a similar trip for everyone." */
     reason: string
-    /** Whether this is the fairest place found, or one picked after someone asked for something else. */
+    /** Whether this is the fairest place found, or another the organiser offered instead. */
     is_fairest: boolean
+    /**
+     * Whether it came from a search for the venue preference: false when
+     * nothing matching was fair for everyone, so it's any place of the
+     * kind; null when there's no preference.
+     */
+    matches_preference: boolean | null
     /** The venue's hours on the day of the meetup: "Tuesday: 7:00 AM – 6:00 PM". */
     hours_that_day: string | null
     /** Thumbs up and down so far, from everyone coming. */
@@ -267,6 +275,10 @@ function summaryFor(state: Omit<MeetupState, 'summary'>): string {
   }
   if (!proposal) return `${meetup.title}.`
   const where = `${proposal.venue.name}, ${proposal.venue.address}, on ${proposal.time_label}`
+  const unmet =
+    proposal.matches_preference === false
+      ? ` Nothing matching "${meetup.venue_preference}" was fair for everyone, so this is the fairest ${meetup.venue_word} found.`
+      : ''
   if (meetup.phase === 'confirmed') return `Confirmed: ${where}. ${proposal.reason}${notComing}`
   const { up, down } = proposal.votes
   const votes = ` ${up} thumbs up, ${down} down so far${proposal.awaiting.length ? `; ${joinNames(proposal.awaiting)} still to vote` : ''}.`
@@ -274,7 +286,7 @@ function summaryFor(state: Omit<MeetupState, 'summary'>): string {
     .filter((f) => f.vote === 'down')
     .map((f) => ` ${f.first_name} gave it a thumbs down${f.comment ? `: "${f.comment}"` : '.'}`)
     .join('')
-  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${votes}${said}${notComing}`
+  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${unmet}${votes}${said}${notComing}`
 }
 
 /**
@@ -309,6 +321,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
         isFairest
       ),
       is_fairest: isFairest,
+      matches_preference: venue.matchesPreference,
       hours_that_day: hoursOn(venue, startsAt?.setZone(meetup.timezone).weekday),
       votes: {
         up: guests.filter((a) => voteIn(a, 'proposed') === 'up').length,
@@ -340,6 +353,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       timezone: meetup.timezone,
       link_url: linkUrl(meetup),
       venue_word: venueWord(meetup.intent),
+      venue_preference: meetup.venuePreference,
     },
     viewer: viewer && {
       attendee_id: viewer.id,

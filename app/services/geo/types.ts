@@ -74,8 +74,18 @@ export interface GeoProvider {
   resolveAddress(address: string): Promise<ResolvedPlace | null>
   /** Town-level label for a point, e.g. the browser's current location. */
   labelFor(lat: number, lng: number): Promise<string>
-  /** Open places of a kind within radiusMeters of center, most popular first; at most 20. */
-  searchVenues(center: LatLng, radiusMeters: number, kind: VenueKind): Promise<Venue[]>
+  /**
+   * Open places of a kind within radiusMeters of center, most popular (or,
+   * with a preference, most relevant) first; at most 20. `preference` is
+   * the organiser's own words ("Italian", "spicy food"), passed to the
+   * provider's search as is.
+   */
+  searchVenues(
+    center: LatLng,
+    radiusMeters: number,
+    kind: VenueKind,
+    preference?: string
+  ): Promise<Venue[]>
   /**
    * Minutes from each origin, by its own mode, to each destination:
    * result[origin][destination], null where there is no route. arriveBy

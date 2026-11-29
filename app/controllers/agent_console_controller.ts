@@ -18,6 +18,7 @@ interface ConsoleForm {
   window_earliest: string
   window_latest: string
   origin_address: string
+  venue_preference: string
 }
 
 /** A demo meetup next Tuesday afternoon, so a fresh one is one click away. */
@@ -38,6 +39,7 @@ function defaultForm(): ConsoleForm {
     window_earliest: `${tuesday}T14:00`,
     window_latest: `${tuesday}T17:00`,
     origin_address: 'North Attleboro',
+    venue_preference: '',
   }
 }
 
@@ -55,6 +57,7 @@ function readForm(request: HttpContext['request']): ConsoleForm {
     window_earliest: field('window_earliest'),
     window_latest: field('window_latest'),
     origin_address: field('origin_address'),
+    venue_preference: field('venue_preference'),
   }
 }
 
@@ -90,6 +93,7 @@ function toolArguments(form: ConsoleForm) {
       .filter(Boolean)
       .map((fullName) => ({ full_name: fullName })),
     time,
+    ...(form.venue_preference.trim() ? { venue_preference: form.venue_preference.trim() } : {}),
     ...(form.origin_address.trim()
       ? { organiser_origin: { address: form.origin_address.trim() } }
       : {}),

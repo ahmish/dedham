@@ -94,6 +94,13 @@ test.group('FakeGeoProvider', () => {
     assert.notEqual(firstBar.name, venues[0].name)
   })
 
+  test('a preference keeps only the made-up venues it matches', async ({ assert }) => {
+    const italian = await geo.searchVenues(foxborough, 5000, 'restaurant', 'Italian dinner')
+    assert.isAbove(italian.length, 0)
+    for (const venue of italian) assert.equal(venue.details.kind, 'Italian restaurant')
+    assert.deepEqual(await geo.searchVenues(foxborough, 5000, 'restaurant', 'Ethiopian'), [])
+  })
+
   test('travel times grow with distance and differ by mode', async ({ assert }) => {
     const providence = { lat: 41.824, lng: -71.4128 }
     const cambridge = { lat: 42.3629, lng: -71.0901 }
@@ -284,6 +291,27 @@ test.group('GoogleGeoProvider', (group) => {
     assert.include(
       (calls[0].init.headers as Record<string, string>)['X-Goog-FieldMask'],
       'places.businessStatus'
+    )
+  })
+
+  test('a preference searches with Text Search, same Pro fields, inside the square around the circle', async ({
+    assert,
+  }) => {
+    reply = () => json({ places: [] })
+    await geo.searchVenues({ lat: 42, lng: -71 }, 10_000, 'restaurant', 'spicy food')
+
+    assert.equal(calls[0].url, 'https://places.googleapis.com/v1/places:searchText')
+    const body = JSON.parse(String(calls[0].init.body))
+    assert.equal(body.textQuery, 'spicy food')
+    assert.equal(body.includedType, 'restaurant')
+    assert.isTrue(body.strictTypeFiltering)
+    assert.equal(body.pageSize, 20)
+    const { low, high } = body.locationRestriction.rectangle
+    assert.closeTo(high.latitude - low.latitude, (2 * 10_000) / 111_320, 0.0001)
+    assert.closeTo(low.longitude + high.longitude, -142, 0.0001)
+    assert.equal(
+      (calls[0].init.headers as Record<string, string>)['X-Goog-FieldMask'],
+      VENUE_FIELDS.join(',')
     )
   })
 
