@@ -273,10 +273,15 @@ Alpine.data('meetupWatch', function (statusUrl, fingerprint, active) {
         const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
         if (!response.ok) return
         const body = await response.json()
-        if (body.fingerprint !== fingerprint) {
-          clearInterval(this.timer)
-          swapPeople(window.location.pathname)
-        }
+        if (body.fingerprint === fingerprint) return
+        // Don't swap the section out from under someone typing (a comment,
+        // say): wait until they leave the field.
+        const typing = document.activeElement?.closest(
+          '#meetup-people textarea, #meetup-people input'
+        )
+        if (typing) return
+        clearInterval(this.timer)
+        swapPeople(window.location.pathname)
       }, 4000)
     },
     destroy() {

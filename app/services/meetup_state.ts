@@ -2,7 +2,7 @@ import type Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
 import type VenueCandidate from '#models/venue_candidate'
 import {
-  alternativeFor,
+  alternatives,
   isOpenForAnswers,
   selectedVenue,
   voteOf,
@@ -51,9 +51,7 @@ export type Action =
   | 'rsvp_yes'
   | 'vote_up'
   | 'vote_down'
-  | 'ask_closer'
-  | 'ask_cheaper'
-  | 'ask_other'
+  | 'choose_place'
   | 'confirm'
 
 /**
@@ -115,6 +113,8 @@ export interface MeetupState {
     rsvp: Rsvp | null
     /** Their vote on the place on offer. */
     vote: Vote | null
+    /** What they said with a thumbs down. */
+    vote_comment: string | null
   } | null
   attendees: {
     attendee_id: string
@@ -149,6 +149,19 @@ export interface MeetupState {
     votes: { up: number; down: number }
     /** First names of those coming who haven't voted yet. */
     awaiting: string[]
+    /**
+     * For the organiser only (null for anyone else): each vote from those
+     * coming, with what they said on a thumbs down, to decide whether to
+     * keep the place or offer another.
+     */
+    feedback:
+      | { attendee_id: string; first_name: string; vote: Vote | null; comment: string | null }[]
+      | null
+    /**
+     * For the organiser only (empty for anyone else): the other places
+     * they can offer instead, fairest first (choose_place).
+     */
+    alternatives: VenueJson[]
   } | null
   /** Why there is no proposal although everyone is in. */
   problem: { code: 'unavailable' | 'none_found'; message: string; next_step: string } | null
@@ -226,11 +239,12 @@ function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean
     actions.push('retry_proposal')
   }
   if (isOpenForAnswers(meetup) && isComing(viewer)) {
-    actions.push('vote_up', 'vote_down')
-    if (alternativeFor(meetup, viewer, 'closer')) actions.push('ask_closer')
-    if (alternativeFor(meetup, viewer, 'cheaper')) actions.push('ask_cheaper')
-    if (alternativeFor(meetup, viewer, 'other')) actions.push('ask_other')
-    if (viewer.role === 'organiser') actions.push('confirm')
+    // The organiser decides rather than votes: they count as up (Decision 1).
+    if (viewer.role === 'guest') actions.push('vote_up', 'vote_down')
+    else {
+      actions.push('confirm')
+      if (alternatives(meetup).length > 0) actions.push('choose_place')
+    }
   }
   return actions
 }
@@ -251,7 +265,11 @@ function summaryFor(state: Omit<MeetupState, 'summary'>): string {
   if (meetup.phase === 'confirmed') return `Confirmed: ${where}. ${proposal.reason}${notComing}`
   const { up, down } = proposal.votes
   const votes = ` ${up} thumbs up, ${down} down so far${proposal.awaiting.length ? `; ${joinNames(proposal.awaiting)} still to vote` : ''}.`
-  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${votes}${notComing}`
+  const said = (proposal.feedback ?? [])
+    .filter((f) => f.vote === 'down')
+    .map((f) => ` ${f.first_name} gave it a thumbs down${f.comment ? `: "${f.comment}"` : '.'}`)
+    .join('')
+  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${votes}${said}${notComing}`
 }
 
 /**
@@ -271,6 +289,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
   let proposal: MeetupState['proposal'] = null
   if (venue) {
     const isFairest = venue.rank === 1
+    const isOrganiser = viewer?.role === 'organiser'
     const mine = viewer ? venue.minutesFor(viewer.id) : null
     const startsAt = proposedTime(meetup)
     proposal = {
@@ -292,6 +311,15 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       awaiting: meetup.attendees
         .filter((a) => isComing(a) && voteIn(a, 'proposed') === null)
         .map((a) => firstName(a.fullName)),
+      feedback: isOrganiser
+        ? meetup.attendees.filter(isComing).map((a) => ({
+            attendee_id: a.id,
+            first_name: firstName(a.fullName),
+            vote: voteIn(a, 'proposed'),
+            comment: a.voteComment,
+          }))
+        : null,
+      alternatives: isOrganiser && phase === 'proposed' ? alternatives(meetup).map(venueJson) : [],
     }
   }
 
@@ -320,6 +348,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
           : null,
       rsvp: rsvpOf(viewer),
       vote: voteIn(viewer, phase),
+      vote_comment: phase === 'proposed' ? viewer.voteComment : null,
     },
     attendees: meetup.attendees.map((attendee) => ({
       attendee_id: attendee.id,

@@ -49,7 +49,7 @@ router
     router.get('/state', [controllers.Meetups, 'state']).as('state')
     router.post('/vote', [controllers.Meetups, 'vote']).as('vote')
     router.post('/rsvp', [controllers.Meetups, 'rsvp']).as('rsvp')
-    router.post('/something-else', [controllers.Meetups, 'somethingElse']).as('something_else')
+    router.post('/choose', [controllers.Meetups, 'choose']).as('choose')
     router.post('/confirm', [controllers.Meetups, 'confirm']).as('confirm')
   })
   .prefix('/m/:token')

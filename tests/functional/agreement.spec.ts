@@ -156,7 +156,7 @@ test.group('Agreeing | thumbs up or down', (group) => {
     const state = await stateAs(client, meetup, 'Sara Khan')
     assert.equal(state.meetup.phase, 'confirmed')
     assert.notInclude(state.actions, 'vote_up')
-    assert.notInclude(state.actions, 'ask_closer')
+    assert.notInclude(state.actions, 'choose_place')
     assert.notInclude(state.actions, 'change_starting_point')
     assert.include(state.summary, 'Confirmed:')
 
@@ -165,31 +165,54 @@ test.group('Agreeing | thumbs up or down', (group) => {
     assert.notInclude(page, 'Thumbs up')
   })
 
-  test('a thumbs down holds it up and offers something else; switching thumbs is one choice', async ({
+  test('a thumbs down holds it up, changes nothing on its own, and asks what would work better', async ({
     client,
     assert,
   }) => {
     const meetup = await proposedMeetup(client)
+    const before = await selectedOf(meetup)
     await vote(client, meetup, 'Dev Patel', 'down')
     await vote(client, meetup, 'Sara Khan', 'up')
     assert.equal(await statusOf(meetup), 'planning')
+    assert.equal(await selectedOf(meetup), before)
     assert.equal(await voteOf(person(meetup, 'Dev Patel').id), 'down')
-    assert.include(textOf(await pageAs(client, meetup, 'Dev Patel')), 'Closer to me')
-    assert.notInclude(textOf(await pageAs(client, meetup, 'Sara Khan')), 'Closer to me')
+
+    const devsPage = textOf(await pageAs(client, meetup, 'Dev Patel'))
+    assert.include(devsPage, 'What would work better? Only Ahmed sees this.')
+    assert.notInclude(textOf(await pageAs(client, meetup, 'Sara Khan')), 'What would work better')
 
     await vote(client, meetup, 'Dev Patel', 'up')
     assert.equal(await statusOf(meetup), 'confirmed')
   })
 
-  test('the organiser voting down keeps it from confirming on its own', async ({
+  test('the comment is kept with the thumbs down, and a thumbs up clears it', async ({
     client,
     assert,
   }) => {
     const meetup = await proposedMeetup(client)
-    await vote(client, meetup, 'Ahmed Abdalla', 'down')
-    await vote(client, meetup, 'Sara Khan', 'up')
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: '  Too loud  ' })
+    const dev = await Attendee.findOrFail(person(meetup, 'Dev Patel').id)
+    assert.equal(dev.voteComment, 'Too loud')
+    const state = await stateAs(client, meetup, 'Dev Patel')
+    assert.equal(state.viewer.vote_comment, 'Too loud')
+    assert.include(textOf(await pageAs(client, meetup, 'Dev Patel')), 'Too loud</textarea>')
+
+    // Pressing the thumb again without a comment keeps it.
+    await vote(client, meetup, 'Dev Patel', 'down')
+    await dev.refresh()
+    assert.equal(dev.voteComment, 'Too loud')
+
     await vote(client, meetup, 'Dev Patel', 'up')
-    assert.equal(await statusOf(meetup), 'planning')
+    await dev.refresh()
+    assert.isNull(dev.voteComment)
+  })
+
+  test('the organiser decides rather than votes', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    const state = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.notInclude(state.actions, 'vote_up')
+    assert.includeMembers(state.actions, ['confirm', 'choose_place'])
+    assert.notInclude(textOf(await pageAs(client, meetup, 'Ahmed Abdalla')), 'Thumbs up')
   })
 
   test('only someone who has picked their name can vote', async ({ client, assert }) => {
@@ -318,133 +341,111 @@ test.group("Agreeing | can't make it", (group) => {
   })
 })
 
-test.group('Agreeing | something else', (group) => {
+test.group('Agreeing | the organiser decides', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
-  test('closer to me picks the place that most shortens my trip, within the fairness limit', async ({
+  test('sees each vote and comment; guests see neither', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    await vote(client, meetup, 'Sara Khan', 'up')
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Somewhere quieter?' })
+
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.deepEqual(
+      host.proposal.feedback.map((f: { first_name: string; vote: string; comment: string }) => [
+        f.first_name,
+        f.vote,
+        f.comment,
+      ]),
+      [
+        ['Ahmed', 'up', null],
+        ['Sara', 'up', null],
+        ['Dev', 'down', 'Somewhere quieter?'],
+      ]
+    )
+    assert.include(host.summary, 'Dev gave it a thumbs down: "Somewhere quieter?"')
+    const page = textOf(await pageAs(client, meetup, 'Ahmed Abdalla'))
+    assert.include(page, 'What people said')
+    assert.include(page, 'Somewhere quieter?')
+    assert.include(page, 'Offer another place instead')
+
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.isNull(sara.proposal.feedback)
+    assert.deepEqual(sara.proposal.alternatives, [])
+    assert.notInclude(JSON.stringify(sara), 'quieter')
+    assert.notInclude(textOf(await pageAs(client, meetup, 'Sara Khan')), 'quieter')
+  })
+
+  test('offers the other places found that stay fair, fairest first', async ({
     client,
     assert,
   }) => {
     const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
-    const dev = person(meetup, 'Dev Patel')
-    const current = before.venueCandidates.find((c) => c.id === before.selectedCandidateId)!
-    await vote(client, meetup, 'Sara Khan', 'up')
+    const loaded = await fresh(meetup)
+    const fairest = loaded.venueCandidates.find((c) => c.rank === 1)!
+    // One place is far too long a trip for Sara.
+    const far = loaded.venueCandidates.find((c) => c.rank === 2)!
+    far.travelMinutes = {
+      ...(far.travelMinutes as Record<string, number>),
+      [person(meetup, 'Sara Khan').id]: fairest.longestMinutes() + FAIRNESS_SLACK_MINUTES + 1,
+    }
+    await far.save()
 
-    const response = await post(client, meetup, 'Dev Patel', 'something-else', { want: 'closer' })
-    response.assertFlashMessage(
-      'notice',
-      "Here's a place closer to you. Everyone can vote on it again."
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const ids = host.proposal.alternatives.map((a: { candidate_id: string }) => a.candidate_id)
+    assert.notInclude(ids, fairest.id, 'not the place already on offer')
+    assert.notInclude(ids, far.id, 'not a place unfair to someone')
+    const ranks = ids.map((id: string) => loaded.venueCandidates.find((c) => c.id === id)!.rank)
+    assert.deepEqual(
+      ranks,
+      [...ranks].sort((a, b) => a - b)
     )
+  })
 
-    const after = await fresh(meetup)
-    const next = after.venueCandidates.find((c) => c.id === after.selectedCandidateId)!
-    assert.notEqual(next.id, current.id)
-    assert.isBelow(next.minutesFor(dev.id)!, current.minutesFor(dev.id)!)
-    assert.isAtMost(next.longestMinutes(), current.longestMinutes() + FAIRNESS_SLACK_MINUTES)
-    // The closest of the places that qualify.
-    const qualifying = after.venueCandidates.filter(
-      (c) =>
-        c.id !== current.id &&
-        c.longestMinutes() <= current.longestMinutes() + FAIRNESS_SLACK_MINUTES
-    )
-    assert.equal(next.minutesFor(dev.id), Math.min(...qualifying.map((c) => c.minutesFor(dev.id)!)))
+  test('offering another place puts it on offer and everyone votes again', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Too far' })
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const pick = host.proposal.alternatives[0]
 
-    // Everyone votes again; Dev counts as a thumbs up for what he asked for.
+    const response = await post(client, meetup, 'Ahmed Abdalla', 'choose', {
+      candidate_id: pick.candidate_id,
+    })
+    response.assertFlashMessage('notice', `Everyone can now vote on ${pick.name}.`)
+
+    assert.equal(await selectedOf(meetup), pick.candidate_id)
+    const dev = await Attendee.findOrFail(person(meetup, 'Dev Patel').id)
+    assert.isNull(dev.vote)
+    assert.isNull(dev.voteComment)
     const sara = await stateAs(client, meetup, 'Sara Khan')
-    assert.isNull(sara.viewer.vote)
+    assert.equal(sara.proposal.venue.candidate_id, pick.candidate_id)
     assert.isFalse(sara.proposal.is_fairest)
     assert.include(sara.proposal.reason, 'still fair for the group')
-    const devState = await stateAs(client, meetup, 'Dev Patel')
-    assert.equal(devState.viewer.vote, 'up')
   })
 
-  test('when nothing closer stays fair, the place stays and the page says why', async ({
+  test('a guest cannot offer another place, and an unknown place is refused', async ({
     client,
     assert,
   }) => {
     const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
-    const current = before.venueCandidates.find((c) => c.id === before.selectedCandidateId)!
-    // Make every other place far too long a trip for someone.
-    for (const candidate of before.venueCandidates.filter((c) => c.id !== current.id)) {
-      const minutes = { ...(candidate.travelMinutes as Record<string, number>) }
-      minutes[person(meetup, 'Sara Khan').id] = current.longestMinutes() + 60
-      candidate.travelMinutes = minutes
-      await candidate.save()
-    }
+    const before = await selectedOf(meetup)
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
 
-    const state = await stateAs(client, meetup, 'Dev Patel')
-    assert.notInclude(state.actions, 'ask_closer', 'no button for a wish that can’t be met')
+    const guest = await post(client, meetup, 'Sara Khan', 'choose', {
+      candidate_id: host.proposal.alternatives[0].candidate_id,
+    })
+    guest.assertStatus(403)
 
-    const response = await post(client, meetup, 'Dev Patel', 'something-else', { want: 'closer' })
-    response.assertFlashMessage(
+    const unknown = await post(client, meetup, 'Ahmed Abdalla', 'choose', {
+      candidate_id: '00000000-0000-4000-8000-000000000000',
+    })
+    unknown.assertFlashMessage(
       'notice',
-      "There's no closer place that stays fair for everyone, so the place stays as it is."
+      "That place can't be offered, so the place stays as it is."
     )
-    assert.equal(await selectedOf(meetup), current.id)
-  })
-
-  test('cheaper picks the lowest price below the current one', async ({ client, assert }) => {
-    const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
-    const current = before.venueCandidates.find((c) => c.id === before.selectedCandidateId)!
-    // The fake gives prices 1 to 3; make sure the current place isn't the cheapest.
-    current.details = { ...current.venueDetails(), priceLevel: 3 }
-    await current.save()
-
-    await post(client, meetup, 'Sara Khan', 'something-else', { want: 'cheaper' })
-
-    const after = await fresh(meetup)
-    const next = after.venueCandidates.find((c) => c.id === after.selectedCandidateId)!
-    assert.isBelow(next.venueDetails().priceLevel!, 3)
-  })
-
-  test('another place offers the next fairest, even to whoever is already closest', async ({
-    client,
-    assert,
-  }) => {
-    const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
-    const current = before.venueCandidates.find((c) => c.id === before.selectedCandidateId)!
-    // Every other place is a longer trip for Sara, so nothing is closer for her.
-    const sara = person(meetup, 'Sara Khan')
-    for (const candidate of before.venueCandidates.filter((c) => c.id !== current.id)) {
-      const minutes = { ...(candidate.travelMinutes as Record<string, number>) }
-      minutes[sara.id] = current.minutesFor(sara.id)! + 1
-      candidate.travelMinutes = minutes
-      await candidate.save()
-    }
-
-    await vote(client, meetup, 'Sara Khan', 'down')
-    const state = await stateAs(client, meetup, 'Sara Khan')
-    assert.notInclude(state.actions, 'ask_closer')
-    assert.include(state.actions, 'ask_other')
-    assert.include(textOf(await pageAs(client, meetup, 'Sara Khan')), 'Another place')
-
-    const response = await post(client, meetup, 'Sara Khan', 'something-else', { want: 'other' })
-    response.assertFlashMessage('notice', "Here's another place. Everyone can vote on it again.")
-    const after = await fresh(meetup)
-    const next = after.venueCandidates.find((c) => c.id === after.selectedCandidateId)!
-    const fairRanks = after.venueCandidates
-      .filter(
-        (c) =>
-          c.id !== current.id &&
-          c.longestMinutes() <= current.longestMinutes() + FAIRNESS_SLACK_MINUTES
-      )
-      .map((c) => c.rank)
-    assert.equal(next.rank, Math.min(...fairRanks.filter((rank) => rank > current.rank)))
-  })
-
-  test('no cheaper button when the place has no price', async ({ client, assert }) => {
-    const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
-    const current = before.venueCandidates.find((c) => c.id === before.selectedCandidateId)!
-    current.details = { kind: 'Café' }
-    await current.save()
-
-    const state = await stateAs(client, meetup, 'Sara Khan')
-    assert.notInclude(state.actions, 'ask_cheaper')
+    assert.equal(await selectedOf(meetup), before)
   })
 })
 
@@ -477,22 +478,38 @@ test.group('Agreeing | the organiser', (group) => {
     assert.equal(await statusOf(meetup), 'confirmed')
   })
 
-  test('can ask for somewhere closer from the assistant', async ({ client, assert }) => {
+  test('can offer another place from the assistant, after reading the feedback', async ({
+    client,
+    assert,
+  }) => {
     const meetup = await proposedMeetup(client)
-    const before = await fresh(meetup)
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Too far' })
     const mcp = await assistant()
+    const seen = body(
+      await mcp.callTool({ name: 'get_meetup', arguments: { meetup_id: meetup.id } })
+    )
+    assert.equal(
+      seen.proposal.feedback.find((f: { first_name: string }) => f.first_name === 'Dev').comment,
+      'Too far'
+    )
+    const pick = seen.proposal.alternatives[0].candidate_id
+
     const result = body(
       await mcp.callTool({
         name: 'respond_to_proposal',
-        arguments: { meetup_id: meetup.id, response: 'ask_closer' },
+        arguments: { meetup_id: meetup.id, response: 'choose_place', candidate_id: pick },
       })
     )
+    const refused = await mcp.callTool({
+      name: 'respond_to_proposal',
+      arguments: { meetup_id: meetup.id, response: 'choose_place' },
+    })
     await mcp.close()
 
-    const after = await fresh(meetup)
-    assert.notEqual(after.selectedCandidateId, before.selectedCandidateId)
-    assert.equal(result.proposal.venue.candidate_id, after.selectedCandidateId)
+    assert.equal(result.proposal.venue.candidate_id, pick)
     assert.deepEqual(result.proposal.awaiting, ['Sara', 'Dev'])
+    assert.isTrue(refused.isError)
+    assert.equal(body(refused).code, 'not_an_alternative')
   })
 
   test('answering before there is a place is refused with why', async ({ assert }) => {
@@ -587,5 +604,6 @@ test.group('Meetup state | what each viewer sees', (group) => {
       'forget',
     ])
     assert.notInclude(guest.actions, 'confirm')
+    assert.notInclude(guest.actions, 'choose_place')
   })
 })

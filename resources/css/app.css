@@ -1298,14 +1298,73 @@ input {
   font-size: 0.9rem;
   color: var(--muted);
 }
-.meetup__something-else {
+/* Thumbs down: what would work better, for the organiser. */
+.meetup__comment {
   display: grid;
   gap: 6px;
 }
-.meetup__choices-row {
+.meetup__comment textarea {
+  resize: vertical;
+}
+.meetup__comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}
+/* The organiser's view: what people said, then keep or offer another. */
+.meetup__feedback-list,
+.meetup__alternatives ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.meetup__feedback-list li {
+  display: grid;
+  gap: 2px;
+}
+.meetup__feedback-who {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: 500;
+}
+.meetup__feedback-vote {
+  font-weight: 400;
+  color: var(--muted);
+}
+.meetup__feedback-comment {
+  color: var(--ink);
+}
+.meetup__alternatives summary {
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.meetup__alternatives[open] summary {
+  margin-bottom: 8px;
+}
+.meetup__alternatives li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.meetup__alt-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.meetup__alt-name {
+  font-weight: 500;
+}
+.meetup__alt-sub {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 /* Your own row: coming from..., and the RSVP. */
 .meetup__rsvp {

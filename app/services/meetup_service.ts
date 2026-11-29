@@ -151,6 +151,7 @@ export async function setRsvp(meetup: Meetup, attendee: Attendee, coming: boolea
   attendee.merge({
     state: !coming ? 'declined' : attendee.originLat === null ? 'invited' : 'responded',
     vote: null,
+    voteComment: null,
   })
   if (meetup.status === 'confirmed') {
     await attendee.save()
@@ -237,7 +238,7 @@ export async function clearVotes(meetupId: string, trx?: TransactionClientContra
   await (trx ?? db)
     .from('attendees')
     .where('meetup_id', meetupId)
-    .update({ vote: null, updated_at: new Date() })
+    .update({ vote: null, vote_comment: null, updated_at: new Date() })
 }
 
 /**
@@ -296,6 +297,7 @@ export async function releaseAttendee(attendee: Attendee): Promise<void> {
   await clearVotes(attendee.meetupId)
   attendee.merge({
     vote: null,
+    voteComment: null,
     claimToken: null,
     originLat: null,
     originLng: null,
