@@ -1,8 +1,9 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
-import { createMeetup } from '#services/meetup_service'
+import { CLAIM_HOLD_MINUTES, createMeetup } from '#services/meetup_service'
 
 async function demoMeetup() {
   return createMeetup({
@@ -27,6 +28,7 @@ async function claimedAs(attendeeId: string) {
   const attendee = await Attendee.findOrFail(attendeeId)
   if (!attendee.claimToken) {
     attendee.claimToken = `test-token-${attendee.id}`
+    attendee.claimedAt = DateTime.now()
     await attendee.save()
   }
   return `${attendee.id}.${attendee.claimToken}`
@@ -34,6 +36,63 @@ async function claimedAs(attendeeId: string) {
 
 test.group('Picking who you are', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('a claim that never leads to a starting point lapses, so the name is free again', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+    // Taken on a device that never answered, longer ago than the hold.
+    await Attendee.query()
+      .where('id', sara.id)
+      .update({
+        claimToken: 'lost-token',
+        claimedAt: DateTime.now().minus({ minutes: CLAIM_HOLD_MINUTES + 1 }),
+      })
+
+    const page = await client.get(`/m/${meetup.linkToken}`)
+    page.assertTextIncludes("I'm Sara Khan")
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .form({ attendee_id: sara.id })
+      .withCsrfToken()
+      .redirects(0)
+    response.assertStatus(302)
+    const claimed = await Attendee.findOrFail(sara.id)
+    assert.notEqual(claimed.claimToken, 'lost-token')
+    assert.equal(response.cookie(cookieFor(meetup))?.value, `${sara.id}.${claimed.claimToken}`)
+  })
+
+  test('a recent claim still holds the name', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+    await Attendee.query()
+      .where('id', sara.id)
+      .update({ claimToken: 'recent-token', claimedAt: DateTime.now().minus({ minutes: 2 }) })
+
+    const page = await client.get(`/m/${meetup.linkToken}`)
+    page.assertTextIncludes('Responding…')
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .form({ attendee_id: sara.id })
+      .withCsrfToken()
+      .redirects(0)
+    response.assertFlashMessage(
+      'claimError',
+      'Someone has already responded as Sara Khan. Tap your own name.'
+    )
+  })
+
+  test('a claim from before claims were timed counts as lapsed', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+    await Attendee.query().where('id', sara.id).update({ claimToken: 'old-token', claimedAt: null })
+
+    const page = await client.get(`/m/${meetup.linkToken}`)
+    page.assertTextIncludes("I'm Sara Khan")
+  })
 
   test('a first visit asks which attendee you are', async ({ client }) => {
     const meetup = await demoMeetup()

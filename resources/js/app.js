@@ -244,6 +244,9 @@ document.addEventListener('submit', (event) => {
   const form = event.target.closest('#meetup-people form[data-swap]')
   if (!form) return
   event.preventDefault()
+  // One request at a time: a fast second tap (another name, say) would
+  // race the first, and the device would end up holding only one of them.
+  if (document.getElementById('meetup-people')?.getAttribute('aria-busy') === 'true') return
   // Read first: the submitter carries its own value (the thumbs share one
   // form), and a disabled button's value isn't sent.
   const body = new FormData(form, event.submitter)
@@ -255,6 +258,7 @@ document.addEventListener('click', (event) => {
   const link = event.target.closest('#meetup-people a[data-swap]')
   if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return
   event.preventDefault()
+  if (document.getElementById('meetup-people')?.getAttribute('aria-busy') === 'true') return
   swapPeople(link.href)
 })
 

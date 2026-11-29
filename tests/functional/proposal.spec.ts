@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import type { ApiClient } from '@japa/api-client'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -40,6 +41,7 @@ async function claimedAs(attendeeId: string) {
   const attendee = await Attendee.findOrFail(attendeeId)
   if (!attendee.claimToken) {
     attendee.claimToken = `test-token-${attendee.id}`
+    attendee.claimedAt = DateTime.now()
     await attendee.save()
   }
   return `${attendee.id}.${attendee.claimToken}`

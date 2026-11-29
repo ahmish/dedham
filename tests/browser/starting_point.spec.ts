@@ -378,6 +378,30 @@ test.group('Meetup page | in place, without reloading', (group) => {
     assert.equal(await page.getByRole('button', { name: "I'm Dev Patel" }).count(), 0)
   })
 
+  test('tapping two names at once claims only the first', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await visit(`/m/${meetup.linkToken}`)
+    await page.getByRole('button', { name: "I'm Dev Patel" }).waitFor()
+
+    // Both taps land before the first answer comes back.
+    await page.evaluate(() => {
+      const doc = (globalThis as any).document
+      doc.querySelector('[aria-label="I\'m Sara Khan"]').click()
+      doc.querySelector('[aria-label="I\'m Dev Patel"]').click()
+    })
+    await search(page).waitFor()
+
+    const claimed = await Attendee.query()
+      .where('meetup_id', meetup.id)
+      .whereNotNull('claim_token')
+      .select('full_name')
+    assert.deepEqual(
+      claimed.map((a) => a.fullName),
+      ['Sara Khan']
+    )
+    assert.include(await page.locator('.meetup__person--me').innerText(), 'Sara Khan')
+  })
+
   test('Save, Change and Not me all stay on the same page', async ({ visit, assert }) => {
     const meetup = await demoMeetup()
     const page = await visit(`/m/${meetup.linkToken}`)

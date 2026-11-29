@@ -252,16 +252,38 @@ export type Presence = 'open' | 'claimed' | 'responded' | 'declined'
 export function presenceOf(attendee: Attendee): Presence {
   if (attendee.state === 'declined') return 'declined'
   if (attendee.state !== 'invited') return 'responded'
-  return attendee.claimToken === null ? 'open' : 'claimed'
+  return isClaimHeld(attendee) ? 'claimed' : 'open'
 }
 
 /**
- * Someone can claim an attendee on the shared page only while nobody has
- * claimed it and it hasn't responded (an organiser whose assistant gave
- * their starting point has responded; claiming them would show it).
+ * How long a claim holds a name before a starting point is given. After
+ * that the name is free to tap again, so it can't stay stuck on
+ * "Responding…" when the device that took it never answers. The device
+ * keeps the claim until someone else takes the name.
+ */
+export const CLAIM_HOLD_MINUTES = 10
+
+function claimCutoff(): DateTime {
+  return DateTime.now().minus({ minutes: CLAIM_HOLD_MINUTES })
+}
+
+/** Someone has claimed this attendee recently, and they haven't answered yet. */
+function isClaimHeld(attendee: Attendee): boolean {
+  return (
+    attendee.claimToken !== null &&
+    attendee.claimedAt !== null &&
+    attendee.claimedAt > claimCutoff()
+  )
+}
+
+/**
+ * Someone can claim an attendee on the shared page only while nobody holds
+ * a claim on it and it hasn't responded or declined (an organiser whose
+ * assistant gave their starting point has responded; claiming them would
+ * show it).
  */
 export function isClaimable(attendee: Attendee): boolean {
-  return attendee.claimToken === null && attendee.state === 'invited'
+  return attendee.state === 'invited' && !isClaimHeld(attendee)
 }
 
 /**
@@ -275,9 +297,14 @@ export async function claimAttendee(attendee: Attendee): Promise<string | null> 
   const claimed = await db
     .from('attendees')
     .where('id', attendee.id)
-    .whereNull('claim_token')
     .where('state', 'invited')
-    .update({ claim_token: token, updated_at: new Date() }, ['id'])
+    .where((query) =>
+      query
+        .whereNull('claim_token')
+        .orWhereNull('claimed_at')
+        .orWhere('claimed_at', '<', claimCutoff().toJSDate())
+    )
+    .update({ claim_token: token, claimed_at: new Date(), updated_at: new Date() }, ['id'])
   return claimed.length === 1 ? token : null
 }
 
@@ -299,6 +326,7 @@ export async function releaseAttendee(attendee: Attendee): Promise<void> {
     vote: null,
     voteComment: null,
     claimToken: null,
+    claimedAt: null,
     originLat: null,
     originLng: null,
     originLabel: null,
