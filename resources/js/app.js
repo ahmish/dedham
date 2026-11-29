@@ -33,37 +33,39 @@ Alpine.data('themeToggle', function () {
 })
 
 /**
- * Shared meetup page: choose where you're coming from, by address search
- * (suggestions come from our server, which holds the maps key) or by the
- * browser's current location.
+ * Shared meetup page: where you're coming from, in one field. Typing
+ * searches (suggestions come from our server, which holds the maps key);
+ * arrows or Tab move through them and Enter chooses. The location button
+ * fills the field with the town for the browser's current position.
+ * Whatever is chosen shows in the field itself.
  */
-Alpine.data('startingPoint', function (suggestUrl) {
+Alpine.data('startingPoint', function (suggestUrl, hereUrl) {
   return {
     query: '',
     suggestions: [],
+    /** The highlighted suggestion, -1 for none. */
+    active: -1,
     sessionToken: crypto.randomUUID(),
     placeId: '',
     lat: '',
     lng: '',
-    chosenText: '',
     problem: '',
+    locating: false,
     // Changing a saved starting point starts from it: the place is filled
     // in and kept unless another one is chosen.
     keepSavedPlace: false,
-    savedPlace: '',
     init() {
-      this.savedPlace = this.$el.dataset.savedPlace ?? ''
-      if (this.savedPlace) {
+      const saved = this.$el.dataset.savedPlace ?? ''
+      if (saved) {
         this.keepSavedPlace = true
-        this.query = this.savedPlace
-        this.chosenText = this.savedPlace
+        this.query = saved
       }
     },
     get ready() {
       return Boolean(this.keepSavedPlace || this.placeId || (this.lat && this.lng))
     },
     searchTimer: null,
-    /** Every keystroke in the search box. */
+    /** Every keystroke in the field. */
     typed() {
       // Typing after choosing a place means looking for a different one.
       if (this.placeId || this.lat || this.keepSavedPlace) this.clearChoice()
@@ -71,10 +73,41 @@ Alpine.data('startingPoint', function (suggestUrl) {
       clearTimeout(this.searchTimer)
       this.searchTimer = setTimeout(() => this.search(), 250)
     },
+    keydown(event) {
+      const count = this.suggestions.length
+      if (event.key === 'ArrowDown' && count) {
+        event.preventDefault()
+        this.active = (this.active + 1) % count
+      } else if (event.key === 'ArrowUp' && count) {
+        event.preventDefault()
+        this.active = this.active <= 0 ? count - 1 : this.active - 1
+      } else if (event.key === 'Tab' && count && !event.shiftKey) {
+        // Tab steps through the suggestions; past the last one it moves on.
+        if (this.active < count - 1) {
+          event.preventDefault()
+          this.active++
+        } else {
+          this.suggestions = []
+          this.active = -1
+        }
+      } else if (event.key === 'Enter') {
+        if (count) {
+          event.preventDefault()
+          this.choose(this.suggestions[Math.max(this.active, 0)])
+        } else if (!this.ready) {
+          event.preventDefault()
+        }
+      } else if (event.key === 'Escape' && count) {
+        event.preventDefault()
+        this.suggestions = []
+        this.active = -1
+      }
+    },
     async search() {
       const query = this.query.trim()
       if (query.length < 2) {
         this.suggestions = []
+        this.active = -1
         return
       }
       const url = `${suggestUrl}?q=${encodeURIComponent(query)}&session=${this.sessionToken}`
@@ -86,8 +119,9 @@ Alpine.data('startingPoint', function (suggestUrl) {
       }
       const body = await response.json().catch(() => ({}))
       // An earlier search can answer after a later one; keep only the latest.
-      if (query !== this.query.trim()) return
+      if (query !== this.query.trim() || this.ready) return
       this.suggestions = body.suggestions ?? []
+      this.active = -1
       if (!response.ok) {
         this.problem = body.error ?? 'Search is unavailable right now.'
       } else if (this.suggestions.length === 0) {
@@ -99,41 +133,47 @@ Alpine.data('startingPoint', function (suggestUrl) {
       this.placeId = ''
       this.lat = ''
       this.lng = ''
-      this.chosenText = ''
     },
     choose(suggestion) {
-      this.keepSavedPlace = false
+      this.clearChoice()
       this.placeId = suggestion.placeId
-      this.lat = ''
-      this.lng = ''
-      this.chosenText = [suggestion.mainText, suggestion.secondaryText].filter(Boolean).join(', ')
-      this.query = suggestion.mainText
+      this.query = [suggestion.mainText, suggestion.secondaryText].filter(Boolean).join(', ')
       this.suggestions = []
+      this.active = -1
       this.problem = ''
     },
     useMyLocation() {
       this.problem = ''
       if (!navigator.geolocation) {
-        this.problem = "Your browser can't share its location. Search instead."
+        this.problem = "Your browser can't share its location. Type a town instead."
         return
       }
-      const before = this.chosenText
-      this.chosenText = 'Finding you…'
+      const before = this.query
+      this.locating = true
+      this.query = 'Finding you…'
+      this.suggestions = []
+      const fail = (message) => {
+        // Whatever was chosen before still stands.
+        this.locating = false
+        this.query = before
+        this.problem = message
+      }
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          this.keepSavedPlace = false
-          this.placeId = ''
-          this.lat = String(position.coords.latitude)
-          this.lng = String(position.coords.longitude)
-          this.chosenText = 'Your current location'
-          this.query = ''
-          this.suggestions = []
+        async ({ coords }) => {
+          const url = `${hereUrl}?lat=${coords.latitude}&lng=${coords.longitude}`
+          const response = await fetch(url, { headers: { accept: 'application/json' } }).catch(
+            () => null
+          )
+          const body = response?.ok ? await response.json().catch(() => ({})) : {}
+          if (!body.label) return fail("Couldn't look up where you are. Type a town instead.")
+          this.clearChoice()
+          this.lat = String(coords.latitude)
+          this.lng = String(coords.longitude)
+          this.query = body.label
+          this.locating = false
+          this.$nextTick(() => this.$root.querySelector('[type=submit]')?.focus())
         },
-        () => {
-          // Whatever was chosen before still stands.
-          this.chosenText = before
-          this.problem = "Couldn't get your location. Search instead."
-        },
+        () => fail("Couldn't get your location. Type a town instead."),
         { enableHighAccuracy: false, timeout: 10000 }
       )
     },

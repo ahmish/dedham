@@ -14,8 +14,8 @@ const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
 async function respondAs(page: Page, url: string, name: string, query: string) {
   await page.goto(url)
   await page.getByRole('button', { name: `I'm ${name}` }).click()
-  await page.getByRole('searchbox', { name: 'Search a town or address' }).fill(query)
-  await page.locator('.meetup__suggestions li button').filter({ hasText: query }).first().click()
+  await page.getByRole('combobox', { name: 'Where are you coming from?' }).fill(query)
+  await page.getByRole('option').filter({ hasText: query }).first().click()
   await page.getByRole('button', { name: 'Save' }).click()
   await page.locator('p.meetup__mine').waitFor()
 }

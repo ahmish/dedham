@@ -44,6 +44,7 @@ router
     router.post('/start', [controllers.Meetups, 'setStartingPoint']).as('start')
     router.post('/propose', [controllers.Meetups, 'propose']).as('propose')
     router.get('/places', [controllers.Meetups, 'suggestPlaces']).as('places')
+    router.get('/places/here', [controllers.Meetups, 'placeHere']).as('place_here')
     router.get('/status', [controllers.Meetups, 'status']).as('status')
     router.get('/state', [controllers.Meetups, 'state']).as('state')
     router.post('/respond', [controllers.Meetups, 'respond']).as('respond')

@@ -72,7 +72,6 @@
                   <div class="meetup__drawer-inner">
                     @if(editing)
                       <div class="meetup__mine meetup__mine--editing">
-                        <h3 class="meetup__panel-title">Where are you coming from?</h3>
                         @include('partials/starting_point_form')
                         @if(view.actions.includes('forget'))
                           @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me', 'data-swap': 'close' })

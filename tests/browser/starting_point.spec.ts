@@ -29,12 +29,12 @@ function attendee(meetup: Meetup, fullName: string) {
 async function openAsSara(visit: (url: string) => Promise<Page>, meetup: Meetup) {
   const page = await visit(`/m/${meetup.linkToken}`)
   await page.getByRole('button', { name: "I'm Sara Khan" }).click()
-  await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+  await search(page).waitFor()
   return page
 }
 
-const search = (page: Page) => page.getByRole('searchbox', { name: 'Search a town or address' })
-const suggestions = (page: Page) => page.locator('.meetup__suggestions li button')
+const search = (page: Page) => page.getByRole('combobox', { name: 'Where are you coming from?' })
+const suggestions = (page: Page) => page.getByRole('option')
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save' })
 /** Your own row once saved: "Coming from Somerville, MA. Change" */
 const saved = (page: Page) => page.locator('p.meetup__mine')
@@ -103,7 +103,6 @@ test.group('Starting point | search', (group) => {
 
     await search(page).fill('Provid')
     assert.isTrue(await saveButton(page).isDisabled())
-    assert.isFalse(await page.locator('.meetup__chosen').isVisible())
   })
 
   test('a slow answer for an earlier search does not replace a newer one', async ({
@@ -135,6 +134,46 @@ test.group('Starting point | search', (group) => {
   })
 })
 
+test.group('Starting point | keyboard', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('arrows pick a suggestion, Enter chooses it, Enter again saves', async ({
+    visit,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    await search(page).pressSequentially('Somerville')
+    await suggestions(page).first().waitFor()
+
+    await search(page).press('ArrowDown')
+    assert.equal(await suggestions(page).first().getAttribute('aria-selected'), 'true')
+    await search(page).press('Enter')
+
+    // The chosen place shows in the field, and only there.
+    assert.include(await search(page).inputValue(), 'Somerville')
+    assert.equal(await suggestions(page).count(), 0)
+    await search(page).press('Enter')
+
+    await waitForSaved(page)
+    assert.include(await saved(page).innerText(), 'Somerville, MA')
+  })
+
+  test('Tab steps through the suggestions', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await openAsSara(visit, meetup)
+    await search(page).pressSequentially('Providence')
+    await suggestions(page).first().waitFor()
+
+    await search(page).press('Tab')
+    assert.equal(await suggestions(page).first().getAttribute('aria-selected'), 'true')
+    assert.isTrue(await search(page).evaluate((el) => el === el.ownerDocument.activeElement))
+    await search(page).press('Enter')
+    assert.include(await search(page).inputValue(), 'Providence')
+    assert.isFalse(await saveButton(page).isDisabled())
+  })
+})
+
 test.group('Starting point | current location', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
@@ -145,7 +184,11 @@ test.group('Starting point | current location', (group) => {
     // Davis Square, Somerville
     await page.context().setGeolocation({ latitude: 42.3967, longitude: -71.1226 })
     await page.getByRole('button', { name: 'Use my current location' }).click()
-    await page.getByText('Your current location').waitFor()
+    // The town shows in the field before saving.
+    await page.waitForFunction(
+      () =>
+        (globalThis as any).document.querySelector('#starting-point')?.value === 'Somerville, MA'
+    )
     await saveButton(page).click()
 
     await waitForSaved(page)
@@ -161,7 +204,7 @@ test.group('Starting point | current location', (group) => {
 
     const message = page.getByRole('alert')
     await message.waitFor()
-    assert.include(await message.innerText(), "Couldn't get your location. Search instead.")
+    assert.include(await message.innerText(), "Couldn't get your location. Type a town instead.")
     assert.isTrue(await saveButton(page).isDisabled())
   })
 })
@@ -176,7 +219,7 @@ test.group('Starting point | changing it', (group) => {
     await saveButton(page).click()
     await waitForSaved(page)
     await page.getByRole('link', { name: 'Change' }).click()
-    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    await search(page).waitFor()
     return page
   }
 
@@ -185,7 +228,6 @@ test.group('Starting point | changing it', (group) => {
     const page = await savedThenChange(visit, meetup)
 
     assert.equal(await search(page).inputValue(), 'Somerville, MA')
-    assert.equal(await page.locator('.meetup__chosen').innerText(), 'Somerville, MA')
     assert.isFalse(await saveButton(page).isDisabled(), 'can save without searching again')
   })
 
@@ -227,7 +269,7 @@ test.group('Starting point | changing it', (group) => {
     await page.getByRole('button', { name: 'Use my current location' }).click()
     await page.getByRole('alert').waitFor()
 
-    assert.equal(await page.locator('.meetup__chosen').innerText(), 'Somerville, MA')
+    assert.equal(await search(page).inputValue(), 'Somerville, MA')
     assert.isFalse(await saveButton(page).isDisabled())
   })
 })
@@ -324,7 +366,7 @@ test.group('Meetup page | in place, without reloading', (group) => {
     const mark = await markPage(page)
 
     await page.getByRole('button', { name: "I'm Sara Khan" }).click()
-    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    await search(page).waitFor()
 
     assert.isFalse(await mark.reloaded())
     assert.include(await myDrawer(page).getAttribute('class'), 'is-open')
@@ -347,7 +389,7 @@ test.group('Meetup page | in place, without reloading', (group) => {
     assert.include(await saved(page).innerText(), 'Somerville, MA')
 
     await page.getByRole('link', { name: 'Change' }).click()
-    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    await search(page).waitFor()
     assert.equal(await search(page).inputValue(), 'Somerville, MA')
 
     await page.getByRole('button', { name: 'Not Sara?' }).click()
@@ -372,7 +414,7 @@ test.group('Meetup page | in place, without reloading', (group) => {
     const other = await otherContext.newPage()
     await other.goto(`${baseUrl}/m/${meetup.linkToken}`)
     await other.getByRole('button', { name: "I'm Sara Khan" }).click()
-    await other.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    await search(other).waitFor()
 
     await page.getByRole('button', { name: "I'm Sara Khan" }).click()
 
@@ -393,7 +435,7 @@ test.group('Meetup page | in place, without reloading', (group) => {
     await page.goto(`${baseUrl}/m/${meetup.linkToken}`)
 
     await page.getByRole('button', { name: "I'm Sara Khan" }).click()
-    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    await search(page).waitFor()
     assert.include(await page.locator('.meetup__person--me').innerText(), 'Sara Khan')
 
     await page.getByRole('button', { name: 'Not Sara?' }).click()

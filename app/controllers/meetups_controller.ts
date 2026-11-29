@@ -31,6 +31,9 @@ const startingPointValidator = vine.compile(
     session_token: vine.string().maxLength(64).optional(),
     lat: vine.number().min(-90).max(90).optional(),
     lng: vine.number().min(-180).max(180).optional(),
+    // The town the page already looked up for lat/lng ("Use my location"),
+    // so saving doesn't look it up again. Only ever shown to this attendee.
+    label: vine.string().trim().maxLength(120).optional(),
     // Keep the saved place (Change, then Save without choosing another).
     keep_saved_place: vine.boolean().optional(),
   })
@@ -249,7 +252,7 @@ export default class MeetupsController {
           place: { lat: me.originLat, lng: me.originLng, label: me.originLabel ?? '' },
         })
       } else if (input.lat !== undefined && input.lng !== undefined) {
-        const label = await geo().labelFor(input.lat, input.lng)
+        const label = input.label || (await geo().labelFor(input.lat, input.lng))
         await setStartingPoint(meetup, me, {
           place: { lat: input.lat, lng: input.lng, label },
         })
@@ -285,6 +288,26 @@ export default class MeetupsController {
     } catch (error) {
       if (!(error instanceof GeoUnavailableError)) throw error
       return ctx.response.serviceUnavailable({ suggestions: [], error: error.message })
+    }
+  }
+
+  /**
+   * "Use my location": the town for the browser's position, so the field
+   * shows it before saving. Only for someone who has picked their name.
+   */
+  async placeHere(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup || !currentAttendee(ctx, meetup)) return ctx.response.forbidden()
+
+    const lat = Number(ctx.request.input('lat'))
+    const lng = Number(ctx.request.input('lng'))
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return ctx.response.badRequest()
+
+    try {
+      return { label: await geo().labelFor(lat, lng) }
+    } catch (error) {
+      if (!(error instanceof GeoUnavailableError)) throw error
+      return ctx.response.serviceUnavailable({ error: error.message })
     }
   }
 

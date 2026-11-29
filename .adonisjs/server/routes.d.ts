@@ -15,6 +15,7 @@ export type ScannedRoutes = {
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.respond': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -28,6 +29,7 @@ export type ScannedRoutes = {
     'agent_console.show': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
@@ -38,6 +40,7 @@ export type ScannedRoutes = {
     'agent_console.show': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }

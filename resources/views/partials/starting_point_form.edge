@@ -1,9 +1,11 @@
 {{--
   Where are you coming from? Shown inside the current attendee's row.
   Only its owner ever sees it.
---}}
-<p class="meetup__hint">Only you see this. Others just see that you've responded.</p>
 
+  One field and a location button. The field is a combobox: type, then
+  arrows (or Tab) to pick a suggestion and Enter to choose it; the chosen
+  place, or the town for your current location, shows in the field itself.
+--}}
 @if(geoError)
   <p class="meetup__error" role="alert">{{ geoError }}</p>
 @end
@@ -12,36 +14,63 @@
   route: 'meetups.start',
   routeParams: { token },
   method: 'POST',
-  'x-data': `startingPoint('${route('meetups.places', { token })}')`,
+  'x-data': `startingPoint('${route('meetups.places', { token })}', '${route('meetups.place_here', { token })}')`,
   'data-saved-place': me.savedPlace ?? '',
   'data-swap': 'stay',
   class: 'meetup__form',
+  'x-on:submit': 'if (!ready) $event.preventDefault()',
 })
+  <label class="meetup__label" for="starting-point">Where are you coming from?</label>
   <div class="meetup__where">
-    <button type="button" class="btn btn--secondary btn--block" x-on:click="useMyLocation()">
-      Use my current location
-    </button>
-    <div class="meetup__or tag">or</div>
-    <input
-      type="search"
-      class="meetup__search"
-      placeholder="Search a town or address"
-      autocomplete="off"
-      aria-label="Search a town or address"
-      x-model="query"
-      x-on:input="typed()"
-    />
-    <ul class="meetup__suggestions" x-show="suggestions.length" x-cloak>
-      <template x-for="s in suggestions" :key="s.placeId">
-        <li>
-          <button type="button" x-on:click="choose(s)">
-            <span class="meetup__suggestion-main" x-text="s.mainText"></span>
-            <span class="meetup__suggestion-sub" x-text="s.secondaryText"></span>
-          </button>
+    <div class="meetup__field">
+      <input
+        id="starting-point"
+        type="text"
+        class="meetup__search"
+        placeholder="Town or address"
+        autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-controls="starting-point-options"
+        aria-describedby="starting-point-hint"
+        :aria-expanded="suggestions.length > 0"
+        :aria-activedescendant="active >= 0 ? `starting-point-option-${active}` : null"
+        x-model="query"
+        x-on:input="typed()"
+        x-on:keydown="keydown($event)"
+        x-on:blur="setTimeout(() => (suggestions = []), 150)"
+        :disabled="locating"
+      />
+      <button
+        type="button"
+        class="meetup__locate"
+        aria-label="Use my current location"
+        title="Use my current location"
+        x-on:click="useMyLocation()"
+        :disabled="locating"
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+        </svg>
+      </button>
+    </div>
+    <ul id="starting-point-options" class="meetup__suggestions" role="listbox" aria-label="Places" x-show="suggestions.length" x-cloak>
+      <template x-for="(s, i) in suggestions" :key="s.placeId">
+        <li
+          role="option"
+          :id="`starting-point-option-${i}`"
+          :aria-selected="i === active"
+          :class="i === active && 'is-active'"
+          x-on:mousedown.prevent="choose(s)"
+          x-on:mousemove="active = i"
+        >
+          <span class="meetup__suggestion-main" x-text="s.mainText"></span>
+          <span class="meetup__suggestion-sub" x-text="s.secondaryText"></span>
         </li>
       </template>
     </ul>
-    <p class="meetup__chosen" x-show="chosenText" x-cloak x-text="chosenText"></p>
+    <p id="starting-point-hint" class="meetup__hint">Only you see this. Others just see that you've responded.</p>
     <p class="meetup__error" x-show="problem" x-cloak x-text="problem" role="alert"></p>
   </div>
 
@@ -49,6 +78,7 @@
   <input type="hidden" name="session_token" :value="sessionToken" />
   <input type="hidden" name="lat" :value="lat" />
   <input type="hidden" name="lng" :value="lng" />
+  <input type="hidden" name="label" :value="lat ? query : ''" />
   <input type="hidden" name="keep_saved_place" :value="keepSavedPlace ? '1' : ''" />
 
   <button type="submit" class="btn btn--primary btn--block" :disabled="!ready">

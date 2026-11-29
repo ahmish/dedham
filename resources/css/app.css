@@ -1090,7 +1090,7 @@ input {
   font-weight: 600;
 }
 .meetup__hint {
-  margin: -6px 0 0;
+  margin: 0;
   color: var(--muted);
   font-size: 0.9rem;
 }
@@ -1099,9 +1099,6 @@ input {
 .meetup__where {
   display: grid;
   gap: 10px;
-}
-.meetup__or {
-  text-align: center;
 }
 .meetup__search {
   width: 100%;
@@ -1121,28 +1118,54 @@ input {
   background: var(--card);
   overflow: hidden;
 }
-.meetup__suggestions button {
+.meetup__suggestions li {
   display: grid;
-  width: 100%;
   padding: 10px 12px;
-  border: 0;
   border-bottom: 1px solid var(--line);
-  background: none;
   color: var(--ink);
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
-.meetup__suggestions li:last-child button {
+.meetup__suggestions li:last-child {
   border-bottom: 0;
+}
+.meetup__suggestions li.is-active {
+  background: var(--paper);
 }
 .meetup__suggestion-sub {
   color: var(--muted);
   font-size: 0.85rem;
 }
-.meetup__chosen {
-  margin: 0;
-  font-weight: 500;
+/* "Where are you coming from?": quieter than the name above it. */
+.meetup__label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.meetup__field {
+  display: flex;
+  gap: 8px;
+}
+.meetup__field .meetup__search {
+  flex: 1;
+  min-width: 0;
+}
+.meetup__locate {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--ink);
+  cursor: pointer;
+}
+.meetup__locate:hover,
+.meetup__locate:focus-visible {
+  background: var(--paper);
+}
+.meetup__locate:disabled {
+  opacity: 0.5;
+  cursor: progress;
 }
 .meetup__error {
   margin: 0;

@@ -87,7 +87,7 @@ test.group('Picking who you are', (group) => {
     const myRowEnd = myRow.indexOf('</li>')
     assert.isAbove(myRowEnd, 0)
     assert.include(myRow.slice(0, myRowEnd), 'Sara Khan')
-    assert.include(myRow.slice(0, myRowEnd), 'Search a town or address')
+    assert.include(myRow.slice(0, myRowEnd), 'Where are you coming from?')
     assert.equal(html.split('name="place_id"').length - 1, 1, 'one form')
     assert.notInclude(html, 'travel_mode', 'no choice of travel mode for now')
   })
@@ -323,6 +323,45 @@ test.group('Saying where you are coming from', (group) => {
     const saved = await Attendee.findOrFail(dev.id)
     assert.equal(saved.originLabel, 'Providence, RI')
     assert.closeTo(saved.originLat!, 41.83, 0.0001)
+  })
+
+  test('"Use my location" looks up the town before saving, for a claimed attendee only', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const url = `/m/${meetup.linkToken}/places/here?lat=41.83&lng=-71.41`
+
+    const anonymous = await client.get(url)
+    anonymous.assertStatus(403)
+
+    const cookie = await claimedAs(person(meetup, 'Dev Patel').id)
+    const response = await client.get(url).withEncryptedCookie(cookieFor(meetup), cookie)
+    response.assertStatus(200)
+    assert.deepEqual(response.body(), { label: 'Providence, RI' })
+
+    const nonsense = await client
+      .get(`/m/${meetup.linkToken}/places/here?lat=abc&lng=1`)
+      .withEncryptedCookie(cookieFor(meetup), cookie)
+    nonsense.assertStatus(400)
+  })
+
+  test('saving the current location keeps the town the page already looked up', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const dev = person(meetup, 'Dev Patel')
+
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ lat: '41.83', lng: '-71.41', label: 'Providence, RI (looked up)' })
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(dev.id))
+      .withCsrfToken()
+      .redirects(0)
+
+    const saved = await Attendee.findOrFail(dev.id)
+    assert.equal(saved.originLabel, 'Providence, RI (looked up)')
   })
 
   test('someone who has not picked their name cannot save a starting point', async ({ client }) => {
