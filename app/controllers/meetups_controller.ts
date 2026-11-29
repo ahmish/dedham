@@ -106,21 +106,27 @@ interface PageState {
 
 /**
  * Changes whenever anything another device would want to see changes:
- * who has claimed or responded, RSVPs, votes and comments, the place on
- * offer, the phase.
+ * who has claimed or responded, RSVPs, votes, comments and suggested
+ * places, the place on offer, the phase.
  * The page polls it to know when to fetch the section again.
  */
 function fingerprint(state: MeetupState, meetup: Meetup): string {
-  // Comments go to the organiser only: a hash notices a new one without showing it.
-  const comments = createHash('sha256')
-    .update(meetup.attendees.map((a) => a.voteComment ?? '').join('\u0000'))
+  // Comments and suggested places go to the organiser only: a hash notices
+  // a new one without showing it.
+  const forOrganiser = createHash('sha256')
+    .update(
+      [
+        ...meetup.attendees.map((a) => a.voteComment ?? ''),
+        ...(meetup.venueCandidates ?? []).filter((c) => c.suggestedBy !== null).map((c) => c.id),
+      ].join('\u0000')
+    )
     .digest('base64url')
     .slice(0, 8)
   return [
     state.meetup.phase,
     state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
     ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
-    comments,
+    forOrganiser,
   ].join('|')
 }
 

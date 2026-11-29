@@ -537,6 +537,23 @@ test.group('Agreeing | a guest suggests a place', (group) => {
     assert.isNumber(after.proposal.your_trip_minutes)
   })
 
+  test("a suggestion alone changes what the organiser's page watches", async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Too far' })
+    const status = async () => {
+      const response = await client.get(`/m/${meetup.linkToken}/status`)
+      return response.body().fingerprint
+    }
+    const before = await status()
+
+    // Same comment, now with a place.
+    await suggestAt(client, meetup, 'Dev Patel', 42.1, -71.3)
+    assert.notEqual(await status(), before)
+  })
+
   test("a thumbs up drops the guest's suggestion", async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
     await suggest(client, meetup, 'Dev Patel', 'Lantern')
