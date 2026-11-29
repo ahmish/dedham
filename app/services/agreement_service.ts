@@ -79,17 +79,19 @@ export function isOpenForAnswers(meetup: Meetup): boolean {
 /**
  * Thumbs up or down on the place on offer. A thumbs down can carry a
  * comment for the organiser (given again without one, the earlier comment
- * stays); a thumbs up clears it. Confirms the meetup when that completes it.
+ * stays); a thumbs up clears it. Confirms the meetup when that completes
+ * it. Votes still count after confirmation, so the organiser keeps
+ * hearing how people feel, but they change nothing then.
  */
 export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote, comment?: string) {
-  if (!isOpenForAnswers(meetup) || !isComing(attendee)) return
+  if (!selectedVenue(meetup) || !isComing(attendee)) return
   await db.transaction(async (trx) => {
     attendee.useTransaction(trx)
     attendee.vote = choice
     attendee.voteComment =
       choice === 'down' ? ((comment?.trim() || attendee.voteComment) ?? null) : null
     await attendee.save()
-    if (everyoneAgrees(meetup)) {
+    if (isOpenForAnswers(meetup) && everyoneAgrees(meetup)) {
       meetup.useTransaction(trx)
       meetup.status = 'confirmed'
       await meetup.save()

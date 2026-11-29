@@ -84,8 +84,8 @@
     </div>
   @end
 
-  @if(proposal.feedback && view.meetup.phase === 'proposed')
-    {{-- The organiser decides: what each person said, then keep it or offer another place. --}}
+  @if(proposal.feedback)
+    {{-- The organiser decides: what each person said, then keep it or offer another place (until confirmed). --}}
     <div class="meetup__answers meetup__feedback">
       <span class="tag">What people said</span>
       <ul class="meetup__feedback-list">

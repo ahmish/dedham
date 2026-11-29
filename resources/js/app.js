@@ -261,8 +261,8 @@ document.addEventListener('click', (event) => {
 /**
  * Notices when anything changes on another device (a name claimed, a
  * starting point, an answer, a new place on offer) and swaps in the
- * section as the server now has it. Off while you're editing, and once
- * the meetup is confirmed.
+ * section as the server now has it. Off while you're editing; on after
+ * confirmation too, since votes still come in.
  */
 Alpine.data('meetupWatch', function (statusUrl, fingerprint, active) {
   return {

@@ -238,10 +238,11 @@ function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean
   if (everyoneIn && !selectedVenue(meetup) && meetup.proposalProblem !== 'none_found') {
     actions.push('retry_proposal')
   }
-  if (isOpenForAnswers(meetup) && isComing(viewer)) {
+  if (everyoneIn && selectedVenue(meetup) && isComing(viewer)) {
     // The organiser decides rather than votes: they count as up (Decision 1).
+    // Guests can still vote after confirmation; it changes nothing then.
     if (viewer.role === 'guest') actions.push('vote_up', 'vote_down')
-    else {
+    else if (isOpenForAnswers(meetup)) {
       actions.push('confirm')
       if (alternatives(meetup).length > 0) actions.push('choose_place')
     }
@@ -348,7 +349,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
           : null,
       rsvp: rsvpOf(viewer),
       vote: voteIn(viewer, phase),
-      vote_comment: phase === 'proposed' ? viewer.voteComment : null,
+      vote_comment: phase === 'gathering' ? null : viewer.voteComment,
     },
     attendees: meetup.attendees.map((attendee) => ({
       attendee_id: attendee.id,

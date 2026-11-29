@@ -144,7 +144,7 @@ test.group('Agreeing | thumbs up or down', (group) => {
     assert.equal(page.split('data-state="responded"').length - 1, 3)
   })
 
-  test('everyone coming giving a thumbs up confirms it (Decision 1), and voting stops', async ({
+  test('everyone coming giving a thumbs up confirms it (Decision 1); the thumbs stay', async ({
     client,
     assert,
   }) => {
@@ -155,14 +155,24 @@ test.group('Agreeing | thumbs up or down', (group) => {
     assert.equal(await statusOf(meetup), 'confirmed')
     const state = await stateAs(client, meetup, 'Sara Khan')
     assert.equal(state.meetup.phase, 'confirmed')
-    assert.notInclude(state.actions, 'vote_up')
+    assert.include(state.actions, 'vote_up')
     assert.notInclude(state.actions, 'choose_place')
     assert.notInclude(state.actions, 'change_starting_point')
     assert.include(state.summary, 'Confirmed:')
 
     const page = textOf(await pageAs(client, meetup, 'Sara Khan'))
     assert.include(page, 'Confirmed')
-    assert.notInclude(page, 'Thumbs up')
+    assert.include(page, 'Thumbs up: works for me')
+
+    // A thumbs down after confirmation reaches the organiser but changes nothing.
+    await post(client, meetup, 'Sara Khan', 'vote', { vote: 'down', comment: 'Actually, too far' })
+    assert.equal(await statusOf(meetup), 'confirmed')
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.notInclude(host.actions, 'confirm')
+    assert.notInclude(host.actions, 'choose_place')
+    const hostPage = textOf(await pageAs(client, meetup, 'Ahmed Abdalla'))
+    assert.include(hostPage, 'Actually, too far')
+    assert.notInclude(hostPage, 'Offer another place instead')
   })
 
   test('a thumbs down holds it up, changes nothing on its own, and asks what would work better', async ({
