@@ -144,24 +144,104 @@ Alpine.data('startingPoint', function (suggestUrl) {
 })
 
 /**
+ * The meetup page's people section is swapped in place instead of the
+ * whole page reloading. The server stays the source of truth: every
+ * action posts to it and gets back the section as it now stands
+ * (X-Fragment: people). Your own row opens and closes like an accordion.
+ *
+ * Forms and links opt in with data-swap:
+ *   open  - the answer opens a row (tap your name, Change)
+ *   close - close your row while the request runs ("Not me")
+ *   stay  - keep your row open (Save)
+ */
+const DRAWER_MS = 280
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function swapPeople(url, init = {}, { closing = false } = {}) {
+  const container = document.getElementById('meetup-people')
+  if (!container) return
+  const openBefore = new Set(
+    [...container.querySelectorAll('.meetup__drawer.is-open')].map((d) => d.dataset.row)
+  )
+  if (closing) {
+    container.querySelectorAll('.meetup__drawer').forEach((d) => d.classList.remove('is-open'))
+  }
+  container.setAttribute('aria-busy', 'true')
+
+  let response
+  try {
+    ;[response] = await Promise.all([
+      fetch(url, {
+        ...init,
+        headers: { ...init.headers, 'x-fragment': 'people', 'accept': 'text/html' },
+      }),
+      closing && !reducedMotion() ? wait(DRAWER_MS) : null,
+    ])
+  } catch {
+    response = null
+  }
+  // Anything unexpected: fall back to an ordinary page load.
+  if (!response || !response.ok) {
+    window.location.assign(typeof url === 'string' ? url : window.location.href)
+    return
+  }
+
+  container.innerHTML = await response.text()
+  container.removeAttribute('aria-busy')
+
+  // Rows that were open stay open; a row that just appeared slides open.
+  for (const drawer of container.querySelectorAll('.meetup__drawer')) {
+    if (openBefore.has(drawer.dataset.row) || reducedMotion()) continue
+    drawer.classList.remove('is-open')
+    drawer.getBoundingClientRect() // start from closed
+    requestAnimationFrame(() => drawer.classList.add('is-open'))
+  }
+}
+
+document.addEventListener('submit', (event) => {
+  const form = event.target.closest('#meetup-people form[data-swap]')
+  if (!form) return
+  event.preventDefault()
+  const submit = form.querySelector('[type=submit]')
+  if (submit) submit.disabled = true
+  swapPeople(
+    form.action,
+    { method: 'POST', body: new FormData(form) },
+    { closing: form.dataset.swap === 'close' }
+  )
+})
+
+document.addEventListener('click', (event) => {
+  const link = event.target.closest('#meetup-people a[data-swap]')
+  if (!link || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  swapPeople(link.href)
+})
+
+/**
  * Notices when anyone claims a name, responds or says "Not me" on
- * another device, and reloads so the page shows the server's current
- * state. Off while you're editing, and once everyone has responded.
+ * another device, and swaps in the people section as the server now has
+ * it. Off while you're editing, and once everyone has responded.
  */
 Alpine.data('meetupWatch', function (statusUrl, presence, active) {
   return {
+    timer: null,
     init() {
       const everyoneIn = presence.split(',').every((p) => p === 'responded')
       if (!active || everyoneIn) return
-      const timer = setInterval(async () => {
+      this.timer = setInterval(async () => {
         const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
         if (!response.ok) return
         const body = await response.json()
         if (body.presence.join(',') !== presence) {
-          clearInterval(timer)
-          window.location.reload()
+          clearInterval(this.timer)
+          swapPeople(window.location.pathname)
         }
       }, 4000)
+    },
+    destroy() {
+      clearInterval(this.timer)
     },
   }
 })

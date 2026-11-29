@@ -1207,3 +1207,45 @@ input {
 .meetup__next strong {
   color: var(--ok);
 }
+
+/*
+ * Your row on the meetup page opens and closes like an accordion
+ * (resources/js/app.js, swapPeople). Animating grid rows from 0fr to 1fr
+ * slides the panel to its natural height.
+ */
+.meetup__drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 280ms ease,
+    opacity 200ms ease;
+}
+
+.meetup__drawer.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.meetup__drawer-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+#meetup-people[aria-busy='true'] {
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meetup__drawer {
+    transition: none;
+  }
+}
+
+/*
+ * The meetup page grows and shrinks as rows open; keep the card at the
+ * top so it doesn't jump to stay centred.
+ */
+.home--top {
+  justify-content: flex-start;
+}

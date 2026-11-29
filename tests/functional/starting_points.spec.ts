@@ -525,6 +525,110 @@ test.group('Changing where you are coming from', (group) => {
   })
 })
 
+test.group('The people section on its own (swapped in place by the page)', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('the page can ask for just the people section', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const response = await client.get(`/m/${meetup.linkToken}`).header('x-fragment', 'people')
+
+    response.assertStatus(200)
+    assert.notInclude(response.text(), '<html')
+    response.assertTextIncludes("Who's coming")
+    response.assertTextIncludes("I'm Sara Khan")
+  })
+
+  test('tapping a name answers with your open row, and claims it', async ({ client, assert }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .header('x-fragment', 'people')
+      .form({ attendee_id: sara.id })
+      .withCsrfToken()
+
+    response.assertStatus(200)
+    assert.notInclude(response.text(), '<html')
+    response.assertTextIncludes('Where are you coming from?')
+    response.assertTextIncludes('meetup__drawer is-open')
+    const claimed = await Attendee.findOrFail(sara.id)
+    assert.equal(response.cookie(cookieFor(meetup))?.value, `${sara.id}.${claimed.claimToken}`)
+  })
+
+  test('a refused claim answers with the reason, and claims nothing', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+    await claimedAs(sara.id)
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me`)
+      .header('x-fragment', 'people')
+      .form({ attendee_id: sara.id })
+      .withCsrfToken()
+
+    response.assertStatus(200)
+    response.assertTextIncludes('Someone has already responded as Sara Khan. Tap your own name.')
+    assert.isUndefined(response.cookie(cookieFor(meetup))?.value)
+  })
+
+  test('Not me answers with the list, everyone offered again', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/me/forget`)
+      .header('x-fragment', 'people')
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(sara.id))
+      .withCsrfToken()
+
+    response.assertTextIncludes("I'm Sara Khan")
+    response.assertTextIncludes('Tap your name to respond.')
+  })
+
+  test('a problem saving keeps the form open with the message', async ({ client }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .header('x-fragment', 'people')
+      .form({ travel_mode: 'walking', place_id: 'fake-atlantis' })
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(sara.id))
+      .withCsrfToken()
+
+    response.assertTextIncludes('Where are you coming from?')
+    response.assertTextIncludes('We couldn&#x27;t find that place. Try another search.')
+  })
+
+  test('without the page script, a problem while changing returns to the open form', async ({
+    client,
+  }) => {
+    const meetup = await demoMeetup()
+    const sara = person(meetup, 'Sara Khan')
+    const cookie = await claimedAs(sara.id)
+    await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walking', place_id: 'fake-somerville' })
+      .withEncryptedCookie(cookieFor(meetup), cookie)
+      .withCsrfToken()
+      .redirects(0)
+
+    const response = await client
+      .post(`/m/${meetup.linkToken}/start`)
+      .form({ travel_mode: 'walking', place_id: 'fake-atlantis' })
+      .withEncryptedCookie(cookieFor(meetup), cookie)
+      .withCsrfToken()
+      .redirects(0)
+
+    response.assertStatus(302)
+    response.assertHeader('location', `/m/${meetup.linkToken}?change=1`)
+  })
+})
+
 test.group('Waiting for everyone', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 

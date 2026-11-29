@@ -61,6 +61,77 @@ async function loadMeetup({ params }: HttpContext): Promise<Meetup | null> {
   return findMeetupByToken(String(params.token))
 }
 
+/**
+ * The page asks for just the people section when it swaps it in place
+ * instead of reloading (resources/js/app.js, swapPeople).
+ */
+function wantsPeopleFragment(ctx: HttpContext): boolean {
+  return ctx.request.header('x-fragment') === 'people'
+}
+
+interface PageState {
+  me: Attendee | null
+  change?: boolean
+  geoError?: string
+  claimError?: string
+}
+
+/** Everything the meetup page and its people section show, from the server's state. */
+function pageData(meetup: Meetup, { me, change, geoError, claimError }: PageState) {
+  const view = meetupView(meetup)
+  return {
+    token: meetup.linkToken,
+    meetup: view,
+    // "Waiting for you and Dev" on your own page.
+    waitingText: joinNames(
+      [...view.waiting_on]
+        .sort((a, b) => Number(b === me?.fullName) - Number(a === me?.fullName))
+        .map((name) => (name === me?.fullName ? 'you' : firstName(name)))
+    ),
+    me: me && {
+      id: me.id,
+      firstName: firstName(me.fullName),
+      startingPoint: startingPointWords(me),
+      travelMode: me.travelMode,
+      // Pre-fills the form when changing a saved starting point.
+      savedPlace: me.originLabel,
+    },
+    editing: Boolean(me) && (!startingPointWords(me!) || Boolean(change)),
+    travelModes: [
+      { value: 'driving', label: 'Car' },
+      { value: 'transit', label: 'Transit' },
+      { value: 'walking', label: 'Walk' },
+      { value: 'cycling', label: 'Bike' },
+    ],
+    geoError,
+    claimError,
+  }
+}
+
+/**
+ * How every action on the page answers. A swap gets the people section,
+ * rendered from the meetup as it now stands; a plain form post gets a
+ * redirect back to the page, with any message flashed.
+ *
+ * `me` is who this device is after the action. It is passed in because
+ * a claim's cookie is only on the response, not yet on the request.
+ */
+async function answer(ctx: HttpContext, meetup: Meetup, state: PageState) {
+  if (!wantsPeopleFragment(ctx)) {
+    if (state.geoError) ctx.session.flash('geoError', state.geoError)
+    if (state.claimError) ctx.session.flash('claimError', state.claimError)
+    const query = state.change ? { change: '1' } : {}
+    return ctx.response
+      .redirect()
+      .withQs(query)
+      .toRoute('meetups.show', { token: meetup.linkToken })
+  }
+
+  const fresh = (await findMeetupByToken(meetup.linkToken))!
+  const me = state.me && fresh.attendees.find((attendee) => attendee.id === state.me!.id)
+  return ctx.view.render('partials/meetup_people', pageData(fresh, { ...state, me: me ?? null }))
+}
+
 export default class MeetupsController {
   /**
    * The shared meetup page. Anyone with the link can view it.
@@ -72,42 +143,20 @@ export default class MeetupsController {
       return ctx.view.render('pages/errors/not_found')
     }
 
-    const me = currentAttendee(ctx, meetup)
-    const view = meetupView(meetup)
-    return ctx.view.render('pages/meetup', {
-      token: meetup.linkToken,
-      meetup: view,
-      // "Waiting for you and Dev" on your own page.
-      waitingText: joinNames(
-        [...view.waiting_on]
-          .sort((a, b) => Number(b === me?.fullName) - Number(a === me?.fullName))
-          .map((name) => (name === me?.fullName ? 'you' : firstName(name)))
-      ),
-      me: me && {
-        id: me.id,
-        firstName: firstName(me.fullName),
-        startingPoint: startingPointWords(me),
-        travelMode: me.travelMode,
-        // Pre-fills the form when changing a saved starting point.
-        savedPlace: me.originLabel,
-      },
-      editing: Boolean(me) && (!startingPointWords(me!) || ctx.request.input('change') === '1'),
-      travelModes: [
-        { value: 'driving', label: 'Car' },
-        { value: 'transit', label: 'Transit' },
-        { value: 'walking', label: 'Walk' },
-        { value: 'cycling', label: 'Bike' },
-      ],
+    const data = pageData(meetup, {
+      me: currentAttendee(ctx, meetup),
+      change: ctx.request.input('change') === '1',
       geoError: ctx.session.flashMessages.get('geoError'),
       claimError: ctx.session.flashMessages.get('claimError'),
     })
+    if (wantsPeopleFragment(ctx)) return ctx.view.render('partials/meetup_people', data)
+    return ctx.view.render('pages/meetup', data)
   }
 
   /** "That's me": claim an attendee for this device, if nobody else has. */
   async claim(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
-    const back = () => ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
 
     const { attendee_id: attendeeId } = await ctx.request.validateUsing(claimValidator)
     const attendee = meetup.attendees.find((candidate) => candidate.id === attendeeId)
@@ -116,22 +165,21 @@ export default class MeetupsController {
     // One person per device: say "Not me" before becoming someone else.
     const me = currentAttendee(ctx, meetup)
     if (me) {
-      if (me.id !== attendee.id) {
-        ctx.session.flash(
-          'claimError',
-          `You're ${me.fullName} on this device. Tap "Not ${firstName(me.fullName)}?" first.`
-        )
-      }
-      return back()
+      return answer(ctx, meetup, {
+        me,
+        claimError:
+          me.id === attendee.id
+            ? undefined
+            : `You're ${me.fullName} on this device. Tap "Not ${firstName(me.fullName)}?" first.`,
+      })
     }
 
     const token = isClaimable(attendee) ? await claimAttendee(attendee) : null
     if (!token) {
-      ctx.session.flash(
-        'claimError',
-        `Someone has already responded as ${attendee.fullName}. Tap your own name.`
-      )
-      return back()
+      return answer(ctx, meetup, {
+        me: null,
+        claimError: `Someone has already responded as ${attendee.fullName}. Tap your own name.`,
+      })
     }
 
     ctx.response.encryptedCookie(identityCookie(meetup), `${attendee.id}.${token}`, {
@@ -139,7 +187,7 @@ export default class MeetupsController {
       httpOnly: true,
       sameSite: 'lax',
     })
-    return back()
+    return answer(ctx, meetup, { me: attendee })
   }
 
   /**
@@ -153,7 +201,7 @@ export default class MeetupsController {
     const me = currentAttendee(ctx, meetup)
     if (me) await releaseAttendee(me)
     ctx.response.clearCookie(identityCookie(meetup))
-    return ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
+    return answer(ctx, meetup, { me: null })
   }
 
   /** Save where the current attendee is coming from and how they'll travel. */
@@ -164,7 +212,8 @@ export default class MeetupsController {
     if (!me) return ctx.response.forbidden()
 
     const input = await ctx.request.validateUsing(startingPointValidator)
-    const back = () => ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
+    // A problem keeps the form open, with the message above it.
+    const problem = (geoError: string) => answer(ctx, meetup, { me, change: true, geoError })
 
     try {
       if (input.place_id) {
@@ -184,14 +233,13 @@ export default class MeetupsController {
           travelMode: input.travel_mode,
         })
       } else {
-        ctx.session.flash('geoError', 'Choose a place or use your current location.')
-        return ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
+        return problem('Choose a place or use your current location.')
       }
     } catch (error) {
       if (!(error instanceof GeoUnavailableError)) throw error
-      ctx.session.flash('geoError', error.message)
+      return problem(error.message)
     }
-    return back()
+    return answer(ctx, meetup, { me })
   }
 
   /** Address suggestions for the search box. Only for someone who has picked their name. */

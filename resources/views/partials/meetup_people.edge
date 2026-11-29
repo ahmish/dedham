@@ -1,0 +1,89 @@
+{{--
+  "Who's coming" and the waiting line: the part of the meetup page that
+  changes as people respond. Rendered inside the full page, and on its
+  own when the page swaps it in place (requests with X-Fragment: people).
+  One list does everything: tap your name (no verification in the
+  prototype), then your row opens like an accordion to ask where you're
+  coming from. Your starting point appears only in your own row.
+--}}
+      <section
+        class="meetup__people"
+        aria-labelledby="people-heading"
+        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ meetup.attendees.map((a) => a.presence).join(',') }}', {{ !editing }})"
+      >
+        <h2 id="people-heading" class="tag">Who's coming</h2>
+        @if(!me)
+          <p class="meetup__hint meetup__hint--lead">Tap your name to respond.</p>
+        @end
+        @if(claimError)
+          <p class="meetup__error" role="alert">{{ claimError }}</p>
+        @end
+
+        <ul class="meetup__list">
+          @each(person in meetup.attendees)
+            @let(isMe = me && person.attendee_id === me.id)
+            <li class="meetup__person {{ isMe ? 'meetup__person--me' : '' }}">
+              <div class="meetup__row">
+                @if(!me && person.presence === 'open')
+                  @form({ route: 'meetups.claim', routeParams: { token }, method: 'POST', class: 'meetup__claim', 'data-swap': 'open' })
+                    <input type="hidden" name="attendee_id" value="{{ person.attendee_id }}" />
+                    <button type="submit" class="meetup__claim-button" aria-label="I'm {{ person.full_name }}">
+                      <span class="meetup__name">
+                        {{ person.full_name }}
+                        @if(person.role === 'organiser')
+                          <span class="meetup__role">organiser</span>
+                        @end
+                      </span>
+                      <span class="meetup__state" data-state="open">Hasn't responded yet</span>
+                    </button>
+                  @end
+                @else
+                  <span class="meetup__name">
+                    {{ person.full_name }}
+                    @if(isMe)
+                      <span class="meetup__role">you</span>
+                    @elseif(person.role === 'organiser')
+                      <span class="meetup__role">organiser</span>
+                    @end
+                  </span>
+                  <span class="meetup__state" data-state="{{ person.presence }}">
+                    {{ person.presence === 'responded' ? 'Ready' : (person.presence === 'claimed' && !isMe ? 'Responding…' : "Hasn't responded yet") }}
+                  </span>
+                @end
+              </div>
+
+              @if(isMe)
+                <div class="meetup__drawer is-open" data-row="{{ person.attendee_id }}">
+                  <div class="meetup__drawer-inner">
+                    @if(editing)
+                      <div class="meetup__mine meetup__mine--editing">
+                        <h3 class="meetup__panel-title">Where are you coming from?</h3>
+                        @include('partials/starting_point_form')
+                        @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me', 'data-swap': 'close' })
+                          <button type="submit" class="meetup__link">Not {{ me.firstName }}?</button>
+                        @end
+                      </div>
+                    @else
+                      <p class="meetup__mine">
+                        Coming from <strong>{{ me.startingPoint }}</strong>.
+                        <a class="meetup__link" href="{{ route('meetups.show', { token }) }}?change=1" data-swap="open">Change</a>
+                      </p>
+                    @end
+                  </div>
+                </div>
+              @end
+            </li>
+          @end
+        </ul>
+      </section>
+
+      @if(meetup.everyone_in)
+        <p class="pc-para meetup__next">
+          <strong>Everyone's in.</strong> A fair place to meet is the next thing this prototype will
+          show here.
+        </p>
+      @else
+        <p class="pc-para">
+          Waiting for {{ waitingText }}. Once everyone has said where they're coming from, a fair place to meet appears here.
+        </p>
+      @end

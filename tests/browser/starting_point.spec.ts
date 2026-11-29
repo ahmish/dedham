@@ -322,3 +322,111 @@ test.group('Starting point | two devices', (group) => {
     assert.equal(await laptop.getByRole('button', { name: "I'm Dev Patel" }).count(), 1)
   })
 })
+
+/**
+ * The people section is swapped in place: tapping a name, Save, Change
+ * and "Not me" never reload the page. A value set on `window` survives
+ * only if the page was not reloaded.
+ */
+test.group('Meetup page | in place, without reloading', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
+
+  async function markPage(page: Page) {
+    await page.evaluate(() => ((globalThis as any).__sameDocument = true))
+    let loads = 0
+    page.on('load', () => loads++)
+    return {
+      reloaded: async () =>
+        loads > 0 || !(await page.evaluate(() => (globalThis as any).__sameDocument === true)),
+    }
+  }
+
+  const myDrawer = (page: Page) => page.locator('.meetup__drawer')
+
+  test('tapping your name opens your row in place', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await visit(`/m/${meetup.linkToken}`)
+    const mark = await markPage(page)
+
+    await page.getByRole('button', { name: "I'm Sara Khan" }).click()
+    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+
+    assert.isFalse(await mark.reloaded())
+    assert.include(await myDrawer(page).getAttribute('class'), 'is-open')
+    const row = page.locator('.meetup__person--me')
+    assert.include(await row.innerText(), 'Sara Khan')
+    assert.include(await row.innerText(), 'you')
+    // The other names are no longer offered once you are someone.
+    assert.equal(await page.getByRole('button', { name: "I'm Dev Patel" }).count(), 0)
+  })
+
+  test('Save, Change and Not me all stay on the same page', async ({ visit, assert }) => {
+    const meetup = await demoMeetup()
+    const page = await visit(`/m/${meetup.linkToken}`)
+    const mark = await markPage(page)
+
+    await page.getByRole('button', { name: "I'm Sara Khan" }).click()
+    await page.getByLabel('Walk', { exact: true }).check()
+    await searchAndChoose(page, 'Somerville', 'Somerville')
+    await saveButton(page).click()
+    await waitForSaved(page)
+    assert.include(await saved(page).innerText(), 'Somerville, MA, on foot')
+
+    await page.getByRole('link', { name: 'Change' }).click()
+    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    assert.equal(await search(page).inputValue(), 'Somerville, MA')
+
+    await page.getByRole('button', { name: 'Not Sara?' }).click()
+    await page.getByRole('button', { name: "I'm Sara Khan" }).waitFor()
+    assert.equal(await myDrawer(page).count(), 0)
+
+    assert.isFalse(await mark.reloaded())
+    assert.equal(new URL(page.url()).pathname, `/m/${meetup.linkToken}`)
+  })
+
+  test('a name taken on another device meanwhile is refused in place', async ({
+    visit,
+    browser,
+    assert,
+  }) => {
+    const meetup = await demoMeetup()
+    const page = await visit(`/m/${meetup.linkToken}`)
+    const mark = await markPage(page)
+
+    // Someone else claims Sara before this page taps her.
+    const otherContext = await browser.newContext()
+    const other = await otherContext.newPage()
+    await other.goto(`${baseUrl}/m/${meetup.linkToken}`)
+    await other.getByRole('button', { name: "I'm Sara Khan" }).click()
+    await other.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+
+    await page.getByRole('button', { name: "I'm Sara Khan" }).click()
+
+    const message = page.getByRole('alert')
+    await message.waitFor()
+    assert.include(await message.innerText(), 'Someone has already responded as Sara Khan')
+    assert.include(
+      await page.locator('.meetup__person', { hasText: 'Sara Khan' }).innerText(),
+      'Responding…'
+    )
+    assert.isFalse(await mark.reloaded())
+  })
+
+  test('without JavaScript, the same steps work as page loads', async ({ browser, assert }) => {
+    const meetup = await demoMeetup()
+    const context = await browser.newContext({ javaScriptEnabled: false })
+    const page = await context.newPage()
+    await page.goto(`${baseUrl}/m/${meetup.linkToken}`)
+
+    await page.getByRole('button', { name: "I'm Sara Khan" }).click()
+    await page.getByRole('heading', { name: 'Where are you coming from?' }).waitFor()
+    assert.include(await page.locator('.meetup__person--me').innerText(), 'Sara Khan')
+
+    await page.getByRole('button', { name: 'Not Sara?' }).click()
+    await page.getByRole('button', { name: "I'm Sara Khan" }).waitFor()
+    const sara = await Attendee.findOrFail(attendee(meetup, 'Sara Khan').id)
+    assert.isNull(sara.claimToken)
+  })
+})
