@@ -148,6 +148,17 @@ input {
 .btn--block {
   width: 100%;
 }
+/* Off until there's something to do (Save, Send): clearly not pressable. */
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn--primary:disabled:hover {
+  opacity: 0.4;
+}
+.btn--secondary:disabled:hover {
+  background: var(--card);
+}
 .btn--sm {
   height: 34px;
   padding: 0 12px;

@@ -49,13 +49,25 @@ test.group('Agreeing in the browser', (group) => {
 
     // Dev says no, and why. Nothing changes on its own.
     await dev.getByRole('button', { name: "Thumbs down: doesn't work for me" }).click()
+    const send = dev.getByRole('button', { name: 'Send' })
+    assert.isTrue(await send.isDisabled(), 'nothing to send yet')
     await dev.getByLabel('What would work better?').fill('Somewhere quieter?')
-    await dev.getByRole('button', { name: 'Send' }).click()
-    await dev.getByText('Sent.').waitFor()
+    await send.click()
+    // Sent: the button is off again until the text changes.
+    await dev.locator('.meetup__comment button:disabled').waitFor()
+    assert.equal(await dev.getByLabel('What would work better?').inputValue(), 'Somewhere quieter?')
+    // The same after a reload.
+    await dev.reload()
+    await dev.getByLabel('What would work better?').waitFor()
+    assert.isTrue(await send.isDisabled(), 'unchanged after a reload')
+    await dev.getByLabel('What would work better?').fill('Somewhere quieter, please')
+    assert.isFalse(await send.isDisabled())
+    await send.click()
+    await dev.locator('.meetup__comment button:disabled').waitFor()
     assert.equal(await dev.locator('.meetup__venue').innerText(), firstPick)
 
     // The organiser's open page shows it by itself, and Ahmed offers another place.
-    await ahmed.getByText('Somewhere quieter?').waitFor({ timeout: 10000 })
+    await ahmed.getByText('Somewhere quieter, please').waitFor({ timeout: 10000 })
     await ahmed.getByText('Offer another place instead').click()
     await ahmed
       .getByRole('button', { name: /^Offer / })

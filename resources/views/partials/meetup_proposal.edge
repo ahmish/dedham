@@ -69,15 +69,22 @@
       @end
 
       @if(view.viewer.vote === 'down')
-        @form({ route: 'meetups.vote', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__comment' })
+        {{-- One button, on only when the text differs from what was sent. --}}
+        @form({
+          route: 'meetups.vote',
+          routeParams: { token },
+          method: 'POST',
+          'data-swap': 'stay',
+          class: 'meetup__comment',
+          'data-saved': view.viewer.vote_comment ?? '',
+          'x-data': "{ text: '', saved: '' }",
+          'x-init': "saved = text = $el.dataset.saved ?? ''",
+        })
           <input type="hidden" name="vote" value="down" />
           <label class="meetup__label" for="vote-comment">What would work better? Only {{ host ? host.first_name : 'the organiser' }} sees this.</label>
-          <textarea id="vote-comment" name="comment" rows="2" maxlength="500" class="meetup__search">{{ view.viewer.vote_comment ?? '' }}</textarea>
+          <textarea id="vote-comment" name="comment" rows="2" maxlength="500" class="meetup__search" x-model="text">{{ view.viewer.vote_comment ?? '' }}</textarea>
           <div class="meetup__comment-actions">
-            @if(view.viewer.vote_comment)
-              <span class="meetup__hint">Sent.</span>
-            @end
-            <button type="submit" class="btn btn--secondary">{{ view.viewer.vote_comment ? 'Update' : 'Send' }}</button>
+            <button type="submit" class="btn btn--secondary" :disabled="text.trim() === saved.trim()">Send</button>
           </div>
         @end
       @end
