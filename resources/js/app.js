@@ -39,7 +39,6 @@ Alpine.data('themeToggle', function () {
  */
 Alpine.data('startingPoint', function (suggestUrl) {
   return {
-    travelMode: this.$el.querySelector('input[name=travel_mode]:checked')?.value ?? '',
     query: '',
     suggestions: [],
     sessionToken: crypto.randomUUID(),
@@ -61,9 +60,7 @@ Alpine.data('startingPoint', function (suggestUrl) {
       }
     },
     get ready() {
-      return Boolean(
-        this.travelMode && (this.keepSavedPlace || this.placeId || (this.lat && this.lng))
-      )
+      return Boolean(this.keepSavedPlace || this.placeId || (this.lat && this.lng))
     },
     searchTimer: null,
     /** Every keystroke in the search box. */

@@ -5,13 +5,14 @@ import type Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
 import { joinNames } from '#services/meetup_text'
 import {
-  TRAVEL_MODES,
   claimAttendee,
   firstName,
   isClaimable,
   releaseAttendee,
   findMeetupByToken,
   meetupView,
+  proposeAgain,
+  reasonFor,
   setStartingPoint,
   startingPointWords,
 } from '#services/meetup_service'
@@ -22,12 +23,11 @@ const claimValidator = vine.compile(vine.object({ attendee_id: vine.string().uui
 
 const startingPointValidator = vine.compile(
   vine.object({
-    travel_mode: vine.enum(TRAVEL_MODES),
     place_id: vine.string().maxLength(300).optional(),
     session_token: vine.string().maxLength(64).optional(),
     lat: vine.number().min(-90).max(90).optional(),
     lng: vine.number().min(-180).max(180).optional(),
-    // Keep the saved place (e.g. only the travel mode changed).
+    // Keep the saved place (Change, then Save without choosing another).
     keep_saved_place: vine.boolean().optional(),
   })
 )
@@ -92,17 +92,12 @@ function pageData(meetup: Meetup, { me, change, geoError, claimError }: PageStat
       id: me.id,
       firstName: firstName(me.fullName),
       startingPoint: startingPointWords(me),
-      travelMode: me.travelMode,
       // Pre-fills the form when changing a saved starting point.
       savedPlace: me.originLabel,
     },
     editing: Boolean(me) && (!startingPointWords(me!) || Boolean(change)),
-    travelModes: [
-      { value: 'driving', label: 'Car' },
-      { value: 'transit', label: 'Transit' },
-      { value: 'walking', label: 'Walk' },
-      { value: 'cycling', label: 'Bike' },
-    ],
+    // Only your own trip time, never anyone else's.
+    proposalReason: view.proposal ? reasonFor(meetup, me) : null,
     geoError,
     claimError,
   }
@@ -220,17 +215,15 @@ export default class MeetupsController {
         const place = await geo().resolvePlace(input.place_id, input.session_token ?? '')
         if (!place)
           throw new GeoUnavailableError("We couldn't find that place. Try another search.")
-        await setStartingPoint(me, { place, travelMode: input.travel_mode })
+        await setStartingPoint(meetup, me, { place })
       } else if (input.keep_saved_place && me.originLat !== null && me.originLng !== null) {
-        await setStartingPoint(me, {
+        await setStartingPoint(meetup, me, {
           place: { lat: me.originLat, lng: me.originLng, label: me.originLabel ?? '' },
-          travelMode: input.travel_mode,
         })
       } else if (input.lat !== undefined && input.lng !== undefined) {
         const label = await geo().labelFor(input.lat, input.lng)
-        await setStartingPoint(me, {
+        await setStartingPoint(meetup, me, {
           place: { lat: input.lat, lng: input.lng, label },
-          travelMode: input.travel_mode,
         })
       } else {
         return problem('Choose a place or use your current location.')
@@ -240,6 +233,14 @@ export default class MeetupsController {
       return problem(error.message)
     }
     return answer(ctx, meetup, { me })
+  }
+
+  /** Try proposing a place again, after the maps provider failed. */
+  async propose(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    await proposeAgain(meetup)
+    return answer(ctx, meetup, { me: currentAttendee(ctx, meetup) })
   }
 
   /** Address suggestions for the search box. Only for someone who has picked their name. */

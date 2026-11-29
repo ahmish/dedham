@@ -5,7 +5,19 @@
   One list does everything: tap your name (no verification in the
   prototype), then your row opens like an accordion to ask where you're
   coming from. Your starting point appears only in your own row.
+  Once everyone is in, the proposed place leads the section, with only
+  your own trip time.
 --}}
+      @if(meetup.proposal)
+        <section class="meetup__proposal" aria-labelledby="proposal-heading">
+          <h2 id="proposal-heading" class="tag">Proposed place</h2>
+          <p class="meetup__venue">{{ meetup.proposal.venue_name }}</p>
+          <p class="meetup__venue-address">{{ meetup.proposal.address }}</p>
+          <p class="meetup__venue-time">{{ meetup.proposal.time_label }}</p>
+          <p class="meetup__reason">{{ proposalReason }}</p>
+        </section>
+      @end
+
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
@@ -77,12 +89,29 @@
         </ul>
       </section>
 
-      @if(meetup.everyone_in)
-        <p class="pc-para meetup__next">
-          <strong>Everyone's in.</strong> A fair place to meet is the next thing this prototype will
-          show here.
-        </p>
-      @else
+      @if(meetup.proposal_problem === 'none_found')
+        <div class="pc-para meetup__problem" role="status">
+          <p>
+            <strong>Everyone's in, but there's no {{ meetup.venue_word }} near the middle of the group that everyone can reach by car.</strong>
+          </p>
+          <p>
+            If someone can start from somewhere closer, they can change it in their row. We'll look again as soon as they save.
+          </p>
+          @if(me && !editing)
+            <p>
+              <a class="meetup__link meetup__link--first" href="{{ route('meetups.show', { token }) }}?change=1" data-swap="open">Change where you're coming from</a>
+            </p>
+          @end
+        </div>
+      @elseif(meetup.proposal_problem === 'unavailable')
+        <div class="pc-para meetup__problem" role="status">
+          <p><strong>Everyone's in, but the maps service didn't answer, so we couldn't look for a place.</strong></p>
+          <p>It's usually brief. Try again in a minute.</p>
+          @form({ route: 'meetups.propose', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+            <button type="submit" class="meetup__link meetup__link--first">Try again</button>
+          @end
+        </div>
+      @elseif(!meetup.everyone_in)
         <p class="pc-para">
           Waiting for {{ waitingText }}. Once everyone has said where they're coming from, a fair place to meet appears here.
         </p>

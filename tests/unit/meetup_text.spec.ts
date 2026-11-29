@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
-import { joinNames, timeLabel } from '#services/meetup_text'
+import { joinNames, proposalReason, roughMinutes, timeLabel } from '#services/meetup_text'
 
 test.group('joinNames', () => {
   test('lists one, two and three names the way people say them', ({ assert }) => {
@@ -47,5 +47,29 @@ test.group('timeLabel', () => {
       timeLabel({ startAt: start, timezone: 'Europe/London' }),
       'Tue 1 Dec, 9am London time'
     )
+  })
+})
+
+test.group('Proposal wording', () => {
+  test('trip minutes are said to the nearest 5, never under 5', ({ assert }) => {
+    assert.deepEqual([1, 3, 7, 8, 22, 23, 104].map(roughMinutes), [5, 5, 5, 10, 20, 25, 105])
+  })
+
+  test('"a similar trip for everyone" when trips are within 10 minutes', ({ assert }) => {
+    assert.equal(
+      proposalReason([22, 25, 31], { minutes: 24, modeWords: 'by car' }),
+      'About 25 min for you by car, a similar trip for everyone.'
+    )
+  })
+
+  test('otherwise "the fairest pick for the group"', ({ assert }) => {
+    assert.equal(
+      proposalReason([20, 45, 38], { minutes: 44, modeWords: 'by transit' }),
+      'About 45 min for you by transit, the fairest pick for the group.'
+    )
+  })
+
+  test("without a viewer, nobody's trip is mentioned", ({ assert }) => {
+    assert.equal(proposalReason([22, 25]), 'A similar trip for everyone.')
   })
 })

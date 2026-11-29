@@ -1,4 +1,14 @@
-import type { GeoProvider, PlaceSuggestion, ResolvedPlace } from '#services/geo/types'
+import type {
+  GeoProvider,
+  LatLng,
+  PlaceSuggestion,
+  ResolvedPlace,
+  TravelMode,
+  TripOrigin,
+  Venue,
+  VenueKind,
+} from '#services/geo/types'
+import { kmBetween } from '#services/geo/distance'
 
 interface FakePlace {
   placeId: string
@@ -65,6 +75,77 @@ function matches(place: FakePlace, text: string): boolean {
     .every((word) => haystack.includes(word))
 }
 
+/** Made-up names for the made-up venues, by kind. */
+const VENUE_NAMES: Record<VenueKind, string[]> = {
+  cafe: [
+    'Common Grounds',
+    'The Daily Grind',
+    'Half Moon Coffee',
+    'Bean & Leaf',
+    'Corner Cup',
+    'Steam Room Café',
+    'Little Owl Coffee',
+    'Northside Roasters',
+    'Brew Lab',
+    'Copper Kettle',
+    'Morning Glory Café',
+    'Third Street Coffee',
+  ],
+  breakfast: [
+    'Sunny Side Diner',
+    'The Early Bird',
+    'Pancake Parlor',
+    'Golden Yolk',
+    'Buttermilk Kitchen',
+    'Rise & Shine',
+    'The Griddle',
+    'Toast House',
+    'Maple Table',
+    'Eggs & Co.',
+    'First Light Café',
+    'Biscuit Barn',
+  ],
+  restaurant: [
+    'The Local Table',
+    'Harvest Kitchen',
+    'Olive & Vine',
+    'Blue Door Bistro',
+    'Saffron House',
+    'Pier 9 Grill',
+    'Fig Tree Café',
+    'Union Eatery',
+    'Juniper',
+    'Red Brick Tavern',
+    'Two Rivers Kitchen',
+    'Lantern House',
+  ],
+  bar: [
+    'The Tap Room',
+    'Night Owl',
+    'Hops & Barley',
+    'The Crooked Pint',
+    'Vine Wine Bar',
+    'Last Call',
+    'The Anchor',
+    'Stillwater Lounge',
+    'Copper Still',
+    'Barrel House',
+    'The Rookery',
+    'Lamplighter',
+  ],
+}
+
+/** Speed and fixed overhead (parking, waiting, walking to the stop) per mode. */
+const TRIP: Record<TravelMode, { kmh: number; overheadMin: number }> = {
+  driving: { kmh: 80, overheadMin: 5 },
+  transit: { kmh: 22, overheadMin: 10 },
+  walking: { kmh: 5, overheadMin: 0 },
+  cycling: { kmh: 15, overheadMin: 2 },
+}
+
+/** Roads and rails aren't straight. */
+const DETOUR = 1.3
+
 export class FakeGeoProvider implements GeoProvider {
   async suggest(query: string): Promise<PlaceSuggestion[]> {
     // At most five, like Google's autocomplete.
@@ -88,5 +169,46 @@ export class FakeGeoProvider implements GeoProvider {
       (a, b) => Math.hypot(a.lat - lat, a.lng - lng) - Math.hypot(b.lat - lat, b.lng - lng)
     )[0]
     return nearest.label
+  }
+
+  /**
+   * Twelve made-up venues spread evenly over the circle (a sunflower
+   * spiral), named by kind and addressed in the nearest demo town. The same
+   * search always finds the same places.
+   */
+  async searchVenues(center: LatLng, radiusMeters: number, kind: VenueKind): Promise<Venue[]> {
+    const names = VENUE_NAMES[kind]
+    const radiusKm = radiusMeters / 1000
+    return Promise.all(
+      names.map(async (name, i) => {
+        const distanceKm = radiusKm * Math.sqrt((i + 0.5) / names.length)
+        const angle = i * 2.39996 // the golden angle, in radians
+        const lat = center.lat + (distanceKm / 111.32) * Math.cos(angle)
+        const lng =
+          center.lng +
+          (distanceKm / (111.32 * Math.cos((center.lat * Math.PI) / 180))) * Math.sin(angle)
+        const placeId = `fake-${kind}-${lat.toFixed(4)},${lng.toFixed(4)}`
+        return {
+          placeId,
+          name,
+          address: `${10 + i * 7} Main St, ${await this.labelFor(lat, lng)}`,
+          lat,
+          lng,
+        }
+      })
+    )
+  }
+
+  /** Straight-line distance, a detour factor and a speed per mode; no route past four hours. */
+  async travelMinutes(origins: TripOrigin[], destinations: LatLng[]): Promise<(number | null)[][]> {
+    return origins.map(({ point, mode }) =>
+      destinations.map((destination) => {
+        const { kmh, overheadMin } = TRIP[mode]
+        const minutes = Math.round(
+          overheadMin + ((kmBetween(point, destination) * DETOUR) / kmh) * 60
+        )
+        return minutes > 240 ? null : minutes
+      })
+    )
   }
 }

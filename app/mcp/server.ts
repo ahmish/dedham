@@ -4,10 +4,11 @@ import { IANAZone } from 'luxon'
 import { z } from 'zod'
 import {
   INTENTS,
-  TRAVEL_MODES,
   createMeetup,
   findMeetupById,
   meetupView,
+  pick,
+  reasonFor,
   startingPointWords,
   type StartingPoint,
 } from '#services/meetup_service'
@@ -48,7 +49,6 @@ const time = z
 
 const startingPoint = z
   .object({
-    travel_mode: z.enum(TRAVEL_MODES),
     address: z
       .string()
       .trim()
@@ -75,13 +75,12 @@ async function resolveStartingPoint(
     if (input.address) {
       const place = await geo().resolveAddress(input.address)
       if (!place) return failure('invalid_input', `Couldn't find "${input.address}".`)
-      return { place, travelMode: input.travel_mode }
+      return { place }
     }
     const lat = input.latitude!
     const lng = input.longitude!
     return {
       place: { lat, lng, label: await geo().labelFor(lat, lng) },
-      travelMode: input.travel_mode,
     }
   } catch (error) {
     if (error instanceof GeoUnavailableError) {
@@ -182,18 +181,26 @@ export function buildMcpServer(): McpServer {
     {
       title: 'Get a meetup',
       description:
-        "Read a meetup's status: who has responded, who we are waiting on, and (later) the proposed place.",
+        "Read a meetup's status: who has responded, who we are waiting on, and, once everyone is in, " +
+        "the proposed place and time with why it was picked and how long the organiser's own trip is.",
       inputSchema: { meetup_id: z.string().max(64) },
       annotations: { readOnlyHint: true },
     },
     async ({ meetup_id: meetupId }) => {
       const meetup = await findMeetupById(meetupId)
       if (!meetup) return failure('not_found', 'No meetup with that id.')
-      const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser')
+      const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser') ?? null
+      const view = meetupView(meetup)
+      // The caller is the organiser's assistant, so their own starting point
+      // and trip are theirs to see; nobody else's are.
+      const reason = view.proposal ? reasonFor(meetup, organiser) : null
+      const venue = view.proposal ? pick(meetup) : null
       return result({
-        ...meetupView(meetup),
-        // The caller is the organiser's assistant, so their own starting point is theirs to see.
+        ...view,
         your_starting_point: organiser ? startingPointWords(organiser) : null,
+        your_trip_minutes: venue && organiser ? venue.minutesFor(organiser.id) : null,
+        reason,
+        summary: reason ? `${view.summary} ${reason}` : view.summary,
       })
     }
   )

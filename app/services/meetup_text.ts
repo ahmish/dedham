@@ -75,3 +75,37 @@ export function timeLabel(time: MeetupTime): string {
 
   return 'Time to be agreed'
 }
+
+/** Trip minutes as people say them: to the nearest 5, and never under 5. */
+export function roughMinutes(minutes: number): number {
+  return Math.max(5, Math.round(minutes / 5) * 5)
+}
+
+/**
+ * Why this place, for one viewer: "About 25 min for you by car, a similar
+ * trip for everyone." Says nothing about anyone else's trip beyond
+ * whether the trips are alike (within 10 minutes of each other).
+ */
+export function proposalReason(
+  everyonesMinutes: number[],
+  yours?: { minutes: number; modeWords: string }
+): string {
+  const similar = Math.max(...everyonesMinutes) - Math.min(...everyonesMinutes) <= 10
+  const group = similar ? 'a similar trip for everyone' : 'the fairest pick for the group'
+  if (!yours) return `${group.charAt(0).toUpperCase()}${group.slice(1)}.`
+  return `About ${roughMinutes(yours.minutes)} min for you ${yours.modeWords}, ${group}.`
+}
+
+/** What a meetup looks for, by intent: "café", "restaurant", "bar". */
+const VENUE_WORDS: Record<string, string> = {
+  coffee: 'café',
+  breakfast: 'breakfast spot',
+  lunch: 'restaurant',
+  dinner: 'restaurant',
+  drinks: 'bar',
+  other: 'place',
+}
+
+export function venueWord(intent: string): string {
+  return VENUE_WORDS[intent] ?? 'place'
+}

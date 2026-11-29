@@ -17,23 +17,6 @@
   'data-swap': 'stay',
   class: 'meetup__form',
 })
-  <fieldset class="meetup__modes">
-    <legend class="tag">Getting there</legend>
-    @each(mode in travelModes)
-      <label class="meetup__mode">
-        <input
-          type="radio"
-          name="travel_mode"
-          value="{{ mode.value }}"
-          x-model="travelMode"
-          required
-          {{ me.travelMode === mode.value ? 'checked' : '' }}
-        />
-        <span>{{ mode.label }}</span>
-      </label>
-    @end
-  </fieldset>
-
   <div class="meetup__where">
     <button type="button" class="btn btn--secondary btn--block" x-on:click="useMyLocation()">
       Use my current location

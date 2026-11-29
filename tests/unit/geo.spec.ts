@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { GoogleGeoProvider, townLabel } from '#services/geo/google_geo_provider'
 import { GeoUnavailableError } from '#services/geo/types'
 import { FakeGeoProvider } from '#services/geo/fake_geo_provider'
+import { kmBetween } from '#services/geo/distance'
 
 test.group('townLabel', () => {
   test('uses the town and state, never anything finer', ({ assert }) => {
@@ -79,6 +80,44 @@ test.group('FakeGeoProvider', () => {
 
   test('suggests at most five places, like Google', async ({ assert }) => {
     assert.lengthOf(await geo.suggest('MA'), 5)
+  })
+
+  const foxborough = { lat: 42.0654, lng: -71.2478 }
+
+  test('finds the same made-up venues inside the circle every time', async ({ assert }) => {
+    const venues = await geo.searchVenues(foxborough, 5000, 'cafe')
+    assert.lengthOf(venues, 12)
+    assert.equal(venues[0].name, 'Common Grounds')
+    for (const venue of venues) assert.isBelow(kmBetween(foxborough, venue), 5)
+    assert.deepEqual(await geo.searchVenues(foxborough, 5000, 'cafe'), venues)
+    const [firstBar] = await geo.searchVenues(foxborough, 5000, 'bar')
+    assert.notEqual(firstBar.name, venues[0].name)
+  })
+
+  test('travel times grow with distance and differ by mode', async ({ assert }) => {
+    const providence = { lat: 41.824, lng: -71.4128 }
+    const cambridge = { lat: 42.3629, lng: -71.0901 }
+    const [[fromProvidence], [fromCambridge], [cycling]] = (await geo.travelMinutes(
+      [
+        { point: providence, mode: 'driving' },
+        { point: cambridge, mode: 'transit' },
+        { point: providence, mode: 'cycling' },
+      ],
+      [foxborough]
+    )) as number[][]
+    // About 30 km by car (mostly highway) and 35 km by transit.
+    assert.closeTo(fromProvidence, 35, 8)
+    assert.closeTo(fromCambridge, 120, 30)
+    assert.isAbove(cycling, fromProvidence)
+  })
+
+  test('no route for a trip longer than four hours', async ({ assert }) => {
+    const worcester = { lat: 42.2626, lng: -71.8023 }
+    const [[minutes]] = await geo.travelMinutes(
+      [{ point: worcester, mode: 'walking' }],
+      [foxborough]
+    )
+    assert.isNull(minutes)
   })
 })
 
@@ -196,5 +235,125 @@ test.group('GoogleGeoProvider', (group) => {
 
     reply = () => json({ status: 'REQUEST_DENIED', results: [] })
     await assert.rejects(() => geo.resolveAddress('Somerville MA'), GeoUnavailableError)
+  })
+
+  test('finds open venues of a kind around a point with Places nearby search', async ({
+    assert,
+  }) => {
+    reply = () =>
+      json({
+        places: [
+          {
+            id: 'ChIJ-cafe-1',
+            displayName: { text: 'Common Grounds' },
+            formattedAddress: '12 Main St, Mansfield, MA 02048, USA',
+            location: { latitude: 42.03, longitude: -71.22 },
+            businessStatus: 'OPERATIONAL',
+          },
+          {
+            id: 'ChIJ-closed',
+            displayName: { text: 'Gone Café' },
+            location: { latitude: 42.04, longitude: -71.23 },
+            businessStatus: 'CLOSED_PERMANENTLY',
+          },
+        ],
+      })
+
+    const venues = await geo.searchVenues({ lat: 42.03, lng: -71.22 }, 8000, 'cafe')
+
+    assert.deepEqual(venues, [
+      {
+        placeId: 'ChIJ-cafe-1',
+        name: 'Common Grounds',
+        address: '12 Main St, Mansfield, MA 02048, USA',
+        lat: 42.03,
+        lng: -71.22,
+      },
+    ])
+    assert.equal(calls[0].url, 'https://places.googleapis.com/v1/places:searchNearby')
+    assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
+      includedTypes: ['cafe', 'coffee_shop'],
+      maxResultCount: 20,
+      rankPreference: 'POPULARITY',
+      locationRestriction: {
+        circle: { center: { latitude: 42.03, longitude: -71.22 }, radius: 8000 },
+      },
+    })
+    assert.include(
+      (calls[0].init.headers as Record<string, string>)['X-Goog-FieldMask'],
+      'places.businessStatus'
+    )
+  })
+
+  test('nothing nearby is an empty list', async ({ assert }) => {
+    reply = () => json({})
+    assert.deepEqual(await geo.searchVenues({ lat: 42, lng: -71 }, 1000, 'bar'), [])
+  })
+
+  test("travel times: one route matrix per mode, back in the origins' order", async ({
+    assert,
+  }) => {
+    const cafes = [
+      { lat: 42.03, lng: -71.22 },
+      { lat: 42.05, lng: -71.24 },
+    ]
+    reply = () => json([]) // replaced below per request
+    const bodies: any[] = []
+    reply = () => {
+      const body = JSON.parse(String(calls.at(-1)!.init.body))
+      bodies.push(body)
+      if (body.travelMode === 'DRIVE') {
+        // Ahmed and Dev drive: origin 0 here is Ahmed, origin 1 is Dev.
+        return json([
+          { originIndex: 0, destinationIndex: 0, duration: '1500s', condition: 'ROUTE_EXISTS' },
+          { originIndex: 0, destinationIndex: 1, duration: '1260s', condition: 'ROUTE_EXISTS' },
+          { originIndex: 1, destinationIndex: 0, duration: '1830s', condition: 'ROUTE_EXISTS' },
+          { originIndex: 1, destinationIndex: 1, condition: 'ROUTE_NOT_FOUND' },
+        ])
+      }
+      return json([
+        { originIndex: 0, destinationIndex: 1, duration: '3600s', condition: 'ROUTE_EXISTS' },
+        { originIndex: 0, destinationIndex: 0, duration: '4210s', condition: 'ROUTE_EXISTS' },
+      ])
+    }
+
+    const arriveBy = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+    const minutes = await geo.travelMinutes(
+      [
+        { point: { lat: 41.98, lng: -71.35 }, mode: 'driving' },
+        { point: { lat: 42.36, lng: -71.09 }, mode: 'transit' },
+        { point: { lat: 41.82, lng: -71.41 }, mode: 'driving' },
+      ],
+      cafes,
+      arriveBy
+    )
+
+    assert.deepEqual(minutes, [
+      [25, 21],
+      [70, 60],
+      [31, null],
+    ])
+    assert.equal(calls[0].url, 'https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix')
+    const drive = bodies.find((b) => b.travelMode === 'DRIVE')
+    const transit = bodies.find((b) => b.travelMode === 'TRANSIT')
+    assert.lengthOf(drive.origins, 2)
+    assert.equal(drive.routingPreference, 'TRAFFIC_AWARE')
+    assert.equal(drive.departureTime, new Date(arriveBy.getTime() - 30 * 60 * 1000).toISOString())
+    assert.deepEqual(transit.origins, [
+      { waypoint: { location: { latLng: { latitude: 42.36, longitude: -71.09 } } } },
+    ])
+    assert.equal(transit.arrivalTime, arriveBy.toISOString())
+  })
+
+  test('a meetup in the past asks for travel times without a time', async ({ assert }) => {
+    reply = () => json([])
+    await geo.travelMinutes(
+      [{ point: { lat: 41.98, lng: -71.35 }, mode: 'driving' }],
+      [{ lat: 42.03, lng: -71.22 }],
+      new Date('2020-01-01T12:00:00Z')
+    )
+    const body = JSON.parse(String(calls[0].init.body))
+    assert.notProperty(body, 'departureTime')
+    assert.notProperty(body, 'routingPreference')
   })
 })

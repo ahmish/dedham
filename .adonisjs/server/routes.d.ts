@@ -11,6 +11,7 @@ export type ScannedRoutes = {
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
@@ -38,6 +39,7 @@ export type ScannedRoutes = {
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   PUT: {
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }

@@ -269,7 +269,7 @@ test.group('Organiser starting point', (group) => {
           organiser_name: 'Ahmed Abdalla',
           invitees: [{ full_name: 'Sara Khan' }, { full_name: 'Dev Patel' }],
           time: tuesdayAfternoon,
-          organiser_origin: { address: 'North Attleboro', travel_mode: 'driving' },
+          organiser_origin: { address: 'North Attleboro' },
         },
       })
     )
@@ -279,10 +279,10 @@ test.group('Organiser starting point', (group) => {
     await client.close()
 
     assert.deepEqual(meetup.waiting_on, ['Sara Khan', 'Dev Patel'])
-    assert.equal(meetup.your_starting_point, 'North Attleboro, MA, by car')
+    assert.equal(meetup.your_starting_point, 'North Attleboro, MA')
   })
 
-  test('the organiser can walk from "Somerville MA"', async ({ assert }) => {
+  test('the organiser can start from "Somerville MA"', async ({ assert }) => {
     const client = await connect()
     const created = body(
       await client.callTool({
@@ -291,7 +291,7 @@ test.group('Organiser starting point', (group) => {
           organiser_name: 'Ahmed',
           invitees: [{ full_name: 'Sara' }],
           time: tuesdayAfternoon,
-          organiser_origin: { address: 'Somerville MA', travel_mode: 'walking' },
+          organiser_origin: { address: 'Somerville MA' },
         },
       })
     )
@@ -300,10 +300,12 @@ test.group('Organiser starting point', (group) => {
     )
     await client.close()
 
-    assert.equal(meetup.your_starting_point, 'Somerville, MA, on foot')
+    assert.equal(meetup.your_starting_point, 'Somerville, MA')
   })
 
-  test('a travel mode spelled "walk" is refused, and nothing is created', async ({ assert }) => {
+  test('a travel mode is not taken for now (every trip is by car), and nothing is created', async ({
+    assert,
+  }) => {
     const client = await connect()
     const result = await client.callTool({
       name: 'create_meetup',
@@ -311,7 +313,7 @@ test.group('Organiser starting point', (group) => {
         organiser_name: 'Ahmed',
         invitees: [{ full_name: 'Sara' }],
         time: tuesdayAfternoon,
-        organiser_origin: { address: 'Somerville MA', travel_mode: 'walk' },
+        organiser_origin: { address: 'Somerville MA', travel_mode: 'walking' },
       },
     })
     await client.close()
@@ -336,7 +338,7 @@ test.group('Organiser starting point', (group) => {
         organiser_name: 'Ahmed',
         invitees: [{ full_name: 'Sara' }],
         time: tuesdayAfternoon,
-        organiser_origin: { address: 'Atlantis', travel_mode: 'driving' },
+        organiser_origin: { address: 'Atlantis' },
       },
     })
     await client.close()

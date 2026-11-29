@@ -1103,40 +1103,6 @@ input {
   display: grid;
   gap: 10px;
 }
-.meetup__modes {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.meetup__modes legend {
-  margin-bottom: 6px;
-}
-.meetup__mode {
-  position: relative;
-}
-.meetup__mode input {
-  position: absolute;
-  opacity: 0;
-}
-.meetup__mode span {
-  display: block;
-  padding: 9px 0;
-  text-align: center;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--card);
-  cursor: pointer;
-}
-.meetup__mode input:checked + span {
-  border-color: var(--ink);
-  font-weight: 600;
-}
-.meetup__mode input:focus-visible + span {
-  outline: 2px solid var(--ring);
-}
 .meetup__or {
   text-align: center;
 }
@@ -1205,6 +1171,45 @@ input {
   justify-self: center;
 }
 .meetup__next strong {
+  color: var(--ok);
+}
+/* When no place could be proposed: what happened, then what to do. */
+.meetup__problem {
+  display: grid;
+  gap: 8px;
+}
+.meetup__problem p {
+  margin: 0;
+}
+.meetup__link--first {
+  margin-left: 0;
+}
+
+/* The proposed place leads the section once everyone is in. */
+.meetup__proposal {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--paper);
+}
+.meetup__proposal .tag {
+  margin-bottom: 6px;
+}
+.meetup__venue {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.meetup__venue-address,
+.meetup__venue-time {
+  margin: 0;
+  color: var(--muted);
+}
+.meetup__reason {
+  margin: 8px 0 0;
   color: var(--ok);
 }
 

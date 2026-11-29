@@ -1,22 +1,23 @@
 import { randomBytes } from 'node:crypto'
 import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import env from '#start/env'
 import Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
-import { joinNames, timeLabel } from '#services/meetup_text'
+import VenueCandidate from '#models/venue_candidate'
+import { joinNames, proposalReason, timeLabel, venueWord } from '#services/meetup_text'
 import type { ResolvedPlace } from '#services/geo/types'
+import { proposedTime, tryRankVenues, type RankedVenue } from '#services/proposal_service'
 
-export const TRAVEL_MODES = ['driving', 'transit', 'walking', 'cycling'] as const
-export type TravelMode = (typeof TRAVEL_MODES)[number]
-
-/** "by car", "by transit", "on foot", "by bike" */
-export const TRAVEL_MODE_WORDS: Record<TravelMode, string> = {
-  driving: 'by car',
-  transit: 'by transit',
-  walking: 'on foot',
-  cycling: 'by bike',
-}
+/**
+ * Every trip is timed by car for now. Letting people choose how they
+ * travel let them pull the meetup towards themselves (say "walking" and
+ * the place moves to you), so the choice is out until that is solved: see
+ * "Open problem: travel modes" in the execution plan. The column stays and
+ * always holds 'driving'.
+ */
+export const TRAVEL_MODE = 'driving' as const
 
 /**
  * What kind of get-together it is. The prototype plans every kind the
@@ -39,7 +40,6 @@ const INTENT_TITLE_WORDS: Record<Intent, string> = {
 
 export interface StartingPoint {
   place: ResolvedPlace
-  travelMode: TravelMode
 }
 
 export interface CreateMeetupInput {
@@ -71,6 +71,20 @@ export interface MeetupView {
   }[]
   waiting_on: string[]
   everyone_in: boolean
+  /** The proposed place once everyone is in; nobody's travel time is in here. */
+  proposal: {
+    venue_name: string
+    address: string
+    time_label: string
+  } | null
+  /**
+   * Why there is no proposal although everyone is in: 'unavailable' (the
+   * maps service failed; try again) or 'none_found' (no place everyone can
+   * reach the way they're travelling; someone needs to change theirs).
+   */
+  proposal_problem: 'unavailable' | 'none_found' | null
+  /** "café", "restaurant", "bar": what was looked for. */
+  venue_word: string
   summary: string
 }
 
@@ -121,21 +135,84 @@ export async function createMeetup(input: CreateMeetupInput): Promise<Meetup> {
   })
 }
 
-function startingPointColumns({ place, travelMode }: StartingPoint) {
+function startingPointColumns({ place }: StartingPoint) {
   return {
     originLat: place.lat,
     originLng: place.lng,
     originLabel: place.label,
-    travelMode,
+    travelMode: TRAVEL_MODE,
     state: 'responded',
     respondedAt: DateTime.now(),
   }
 }
 
-/** An attendee says where they're coming from (or changes it). */
-export async function setStartingPoint(attendee: Attendee, start: StartingPoint): Promise<void> {
+/**
+ * An attendee says where they're coming from (or changes it). `attendee`
+ * is one of `meetup.attendees`. When that makes everyone in, the places are
+ * ranked first and saved in the same transaction as the starting point,
+ * so no page ever sees everyone in without the proposal that goes with it
+ * (unless the maps provider failed: then the page offers to try again).
+ */
+export async function setStartingPoint(
+  meetup: Meetup,
+  attendee: Attendee,
+  start: StartingPoint
+): Promise<void> {
   attendee.merge(startingPointColumns(start))
-  await attendee.save()
+  const everyoneIn = meetup.attendees.every((a) => a.state !== 'invited')
+  const ranked = everyoneIn ? await tryRankVenues(meetup, meetup.attendees) : []
+
+  await db.transaction(async (trx) => {
+    attendee.useTransaction(trx)
+    await attendee.save()
+    await saveProposal(meetup, ranked, everyoneIn, trx)
+  })
+}
+
+/** Look for a place again, after the maps provider failed. */
+export async function proposeAgain(meetup: Meetup): Promise<void> {
+  if (!meetup.attendees.every((a) => a.state !== 'invited')) return
+  const ranked = await tryRankVenues(meetup, meetup.attendees)
+  await db.transaction((trx) => saveProposal(meetup, ranked, true, trx))
+}
+
+/**
+ * Replace the meetup's candidates with these, best first. `ranked` is null
+ * when the maps provider failed. When everyone is in but there is nothing
+ * to propose, the meetup notes why, so the page can say what to do next.
+ */
+async function saveProposal(
+  meetup: Meetup,
+  ranked: RankedVenue[] | null,
+  everyoneIn: boolean,
+  trx: TransactionClientContract
+) {
+  meetup.useTransaction(trx)
+  meetup.proposalProblem = !everyoneIn
+    ? null
+    : ranked === null
+      ? 'unavailable'
+      : ranked.length === 0
+        ? 'none_found'
+        : null
+  await meetup.save()
+
+  await VenueCandidate.query({ client: trx }).where('meetup_id', meetup.id).delete()
+  for (const [index, { venue, minutes }] of (ranked ?? []).entries()) {
+    await VenueCandidate.create(
+      {
+        meetupId: meetup.id,
+        placeId: venue.placeId,
+        name: venue.name,
+        address: venue.address,
+        lat: venue.lat,
+        lng: venue.lng,
+        travelMinutes: minutes,
+        rank: index + 1,
+      },
+      { client: trx }
+    )
+  }
 }
 
 /**
@@ -178,9 +255,15 @@ export async function claimAttendee(attendee: Attendee): Promise<string | null> 
 
 /**
  * "Not me": the attendee is free to claim again and back to not having
- * responded, with their starting point and travel mode cleared.
+ * responded, with their starting point cleared.
  */
 export async function releaseAttendee(attendee: Attendee): Promise<void> {
+  // Someone is no longer in, so the proposal (or why there is none) no longer stands.
+  await VenueCandidate.query().where('meetup_id', attendee.meetupId).delete()
+  await db
+    .from('meetups')
+    .where('id', attendee.meetupId)
+    .update({ proposal_problem: null, updated_at: new Date() })
   attendee.merge({
     claimToken: null,
     originLat: null,
@@ -193,38 +276,71 @@ export async function releaseAttendee(attendee: Attendee): Promise<void> {
   await attendee.save()
 }
 
-/** "Cambridge, MA, by transit": only ever shown to the attendee it belongs to. */
+/** "Cambridge, MA": only ever shown to the attendee it belongs to. */
 export function startingPointWords(attendee: Attendee): string | null {
-  if (!attendee.originLabel || !attendee.travelMode) return null
-  return `${attendee.originLabel}, ${TRAVEL_MODE_WORDS[attendee.travelMode as TravelMode]}`
+  return attendee.originLabel
 }
 
 export async function findMeetupById(id: string): Promise<Meetup | null> {
   // Ids are UUIDs; anything else can't match and would make Postgres throw.
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null
-  return Meetup.query().where('id', id).preload('attendees').first()
+  return Meetup.query().where('id', id).preload('attendees').preload('venueCandidates').first()
 }
 
 export async function findMeetupByToken(token: string): Promise<Meetup | null> {
-  return Meetup.query().where('link_token', token).preload('attendees').first()
+  return Meetup.query()
+    .where('link_token', token)
+    .preload('attendees')
+    .preload('venueCandidates')
+    .first()
 }
 
 function waitingOn(attendees: Attendee[]): string[] {
   return attendees.filter((attendee) => attendee.state === 'invited').map((a) => a.fullName)
 }
 
-function summaryFor(meetup: Meetup, waiting: string[]): string {
+/** The proposed place, if there is one: the pick, rank 1. */
+export function pick(meetup: Meetup): VenueCandidate | null {
+  return meetup.venueCandidates?.[0] ?? null
+}
+
+function proposalOf(meetup: Meetup, waiting: string[]): MeetupView['proposal'] {
+  const venue = pick(meetup)
+  if (!venue || waiting.length > 0) return null
+  return {
+    venue_name: venue.name,
+    address: venue.address,
+    time_label: timeLabel({ startAt: proposedTime(meetup), timezone: meetup.timezone }),
+  }
+}
+
+function summaryFor(meetup: Meetup, waiting: string[], proposal: MeetupView['proposal']): string {
   if (meetup.status === 'planning' && waiting.length > 0) {
     return `Waiting for ${joinNames(waiting.map(firstName))} to add where they're coming from.`
   }
+  if (meetup.status === 'planning' && proposal) {
+    return `Everyone's in. Proposed: ${proposal.venue_name}, ${proposal.address}, on ${proposal.time_label}.`
+  }
+  if (meetup.status === 'planning' && meetup.proposalProblem === 'none_found') {
+    const word = venueWord(meetup.intent)
+    return (
+      `Everyone's in, but there's no ${word} near the middle of the group that everyone can reach by car. ` +
+      'Someone could start from somewhere closer: they change it in their row on the shared page, ' +
+      'and a place is proposed straight away.'
+    )
+  }
   if (meetup.status === 'planning') {
-    return "Everyone has said where they're coming from."
+    return (
+      "Everyone's in, but the maps service didn't answer, so no place has been proposed yet. " +
+      'Open the shared page and tap Try again in a minute.'
+    )
   }
   return `${meetup.title} is ${meetup.status}.`
 }
 
 export function meetupView(meetup: Meetup): MeetupView {
   const waiting = waitingOn(meetup.attendees)
+  const proposal = proposalOf(meetup, waiting)
   return {
     meetup_id: meetup.id,
     title: meetup.title,
@@ -240,6 +356,27 @@ export function meetupView(meetup: Meetup): MeetupView {
     })),
     waiting_on: waiting,
     everyone_in: waiting.length === 0,
-    summary: summaryFor(meetup, waiting),
+    proposal,
+    proposal_problem:
+      waiting.length === 0 && !proposal
+        ? meetup.proposalProblem === 'none_found'
+          ? 'none_found'
+          : 'unavailable'
+        : null,
+    venue_word: venueWord(meetup.intent),
+    summary: summaryFor(meetup, waiting, proposal),
   }
+}
+
+/** Why the pick, as this attendee sees it (their own trip only), or for anyone if null. */
+export function reasonFor(meetup: Meetup, viewer: Attendee | null): string | null {
+  const venue = pick(meetup)
+  if (!venue) return null
+  const everyones = Object.values(venue.travelMinutes as Record<string, number>)
+  const minutes = viewer ? venue.minutesFor(viewer.id) : null
+  if (!viewer || minutes === null) return proposalReason(everyones)
+  return proposalReason(everyones, {
+    minutes,
+    modeWords: 'by car',
+  })
 }
