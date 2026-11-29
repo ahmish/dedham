@@ -369,7 +369,8 @@ test.group('Meetup page | in place, without reloading', (group) => {
     await search(page).waitFor()
 
     assert.isFalse(await mark.reloaded())
-    assert.include(await myDrawer(page).getAttribute('class'), 'is-open')
+    // The row slides open on the next animation frame: wait for it.
+    await page.locator('.meetup__drawer.is-open').waitFor()
     const row = page.locator('.meetup__person--me')
     assert.include(await row.innerText(), 'Sara Khan')
     assert.include(await row.innerText(), 'you')
