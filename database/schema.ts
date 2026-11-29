@@ -8,7 +8,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class AttendeeSchema extends BaseModel {
-  static $columns = ['claimToken', 'createdAt', 'fullName', 'id', 'meetupId', 'originLabel', 'originLat', 'originLng', 'position', 'respondedAt', 'response', 'role', 'state', 'travelMode', 'updatedAt'] as const
+  static $columns = ['claimToken', 'createdAt', 'fullName', 'id', 'meetupId', 'originLabel', 'originLat', 'originLng', 'position', 'respondedAt', 'role', 'state', 'travelMode', 'updatedAt', 'vote'] as const
   $columns = AttendeeSchema.$columns
   @column()
   declare claimToken: string | null
@@ -31,8 +31,6 @@ export class AttendeeSchema extends BaseModel {
   @column.dateTime()
   declare respondedAt: DateTime | null
   @column()
-  declare response: string | null
-  @column()
   declare role: string
   @column()
   declare state: string
@@ -40,6 +38,8 @@ export class AttendeeSchema extends BaseModel {
   declare travelMode: string | null
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
+  @column()
+  declare vote: string | null
 }
 
 export class MeetupSchema extends BaseModel {

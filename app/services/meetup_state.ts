@@ -5,11 +5,13 @@ import {
   alternativeFor,
   isOpenForAnswers,
   selectedVenue,
-  type Response,
+  voteOf,
+  type Vote,
 } from '#services/agreement_service'
 import {
   firstName,
   isClaimable,
+  isComing,
   linkUrl,
   presenceOf,
   startingPointWords,
@@ -45,13 +47,19 @@ export type Action =
   | 'change_starting_point'
   | 'forget'
   | 'retry_proposal'
-  | 'accept'
-  | 'decline'
+  | 'rsvp_no'
+  | 'rsvp_yes'
+  | 'vote_up'
+  | 'vote_down'
   | 'ask_closer'
   | 'ask_cheaper'
+  | 'ask_other'
   | 'confirm'
 
-/** Where the meetup is: gathering starting points, a place proposed, or confirmed. */
+/**
+ * Where the meetup is: gathering starting points, agreeing on a place
+ * ("proposed"), or confirmed.
+ */
 export type Phase = 'gathering' | 'proposed' | 'confirmed'
 
 export interface LatLngJson {
@@ -80,6 +88,8 @@ export interface VenueJson {
   hours: string[]
 }
 
+export type Rsvp = 'yes' | 'no'
+
 export interface MeetupState {
   version: typeof STATE_VERSION
   meetup: {
@@ -101,7 +111,10 @@ export interface MeetupState {
     role: string
     /** Their own starting point: never anyone else's. */
     starting_point: { label: string; location: LatLngJson } | null
-    response: Response | null
+    /** Coming (yes), can't make it (no), or not said yet. */
+    rsvp: Rsvp | null
+    /** Their vote on the place on offer. */
+    vote: Vote | null
   } | null
   attendees: {
     attendee_id: string
@@ -109,8 +122,10 @@ export interface MeetupState {
     first_name: string
     role: string
     presence: Presence
-    /** Their answer to the place on offer; the organiser counts as accepting (Decision 1). */
-    response: Response | null
+    /** The RSVP: coming (yes), can't make it (no), or not said yet. Changes only when they say. */
+    rsvp: Rsvp | null
+    /** Their vote on the place on offer; the organiser counts as up (Decision 1). */
+    vote: Vote | null
     is_viewer: boolean
   }[]
   /** Full names of those yet to say where they're coming from. */
@@ -130,7 +145,9 @@ export interface MeetupState {
     is_fairest: boolean
     /** The venue's hours on the day of the meetup: "Tuesday: 7:00 AM – 6:00 PM". */
     hours_that_day: string | null
-    /** First names of guests who haven't answered yet. */
+    /** Thumbs up and down so far, from everyone coming. */
+    votes: { up: number; down: number }
+    /** First names of those coming who haven't voted yet. */
     awaiting: string[]
   } | null
   /** Why there is no proposal although everyone is in. */
@@ -159,11 +176,14 @@ function venueJson(candidate: VenueCandidate): VenueJson {
   }
 }
 
-/** Creating the meetup counts as the organiser accepting whatever place is on offer. */
-function responseOf(attendee: Attendee, phase: Phase): Response | null {
-  if (phase === 'gathering') return null
-  const response = (attendee.response as Response | null) ?? null
-  return response ?? (attendee.role === 'organiser' ? 'accepted' : null)
+function rsvpOf(attendee: Attendee): Rsvp | null {
+  if (attendee.state === 'declined') return 'no'
+  return attendee.state === 'responded' ? 'yes' : null
+}
+
+/** Votes count only while there is a place to vote on, and only from those coming. */
+function voteIn(attendee: Attendee, phase: Phase): Vote | null {
+  return phase === 'gathering' || !isComing(attendee) ? null : voteOf(attendee)
 }
 
 /** The line of the venue's hours for a weekday (1 is Monday), if the provider gave them. */
@@ -195,18 +215,21 @@ function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean
 
   const actions: Action[] = []
   if (viewer.state === 'invited') actions.push('set_starting_point')
-  else if (meetup.status === 'planning') actions.push('change_starting_point')
+  else if (viewer.state === 'responded' && meetup.status === 'planning') {
+    actions.push('change_starting_point')
+  }
+  if (viewer.role === 'guest') actions.push(viewer.state === 'declined' ? 'rsvp_yes' : 'rsvp_no')
   // Someone holding a claim on this device can let it go.
   if (viewer.claimToken) actions.push('forget')
 
   if (everyoneIn && !selectedVenue(meetup) && meetup.proposalProblem !== 'none_found') {
     actions.push('retry_proposal')
   }
-  if (isOpenForAnswers(meetup)) {
-    if (responseOf(viewer, 'proposed') !== 'accepted') actions.push('accept')
+  if (isOpenForAnswers(meetup) && isComing(viewer)) {
+    actions.push('vote_up', 'vote_down')
     if (alternativeFor(meetup, viewer, 'closer')) actions.push('ask_closer')
     if (alternativeFor(meetup, viewer, 'cheaper')) actions.push('ask_cheaper')
-    if (viewer.role === 'guest' && viewer.response !== 'declined') actions.push('decline')
+    if (alternativeFor(meetup, viewer, 'other')) actions.push('ask_other')
     if (viewer.role === 'organiser') actions.push('confirm')
   }
   return actions
@@ -214,18 +237,21 @@ function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean
 
 function summaryFor(state: Omit<MeetupState, 'summary'>): string {
   const { meetup, proposal, problem } = state
+  const out = state.attendees.filter((a) => a.rsvp === 'no').map((a) => a.first_name)
+  const notComing = out.length ? ` ${joinNames(out)} can't make it.` : ''
   if (!state.everyone_in) {
     const names = joinNames(state.waiting_on.map(firstName))
-    return `Waiting for ${names} to add where they're coming from.`
+    return `Waiting for ${names} to add where they're coming from.${notComing}`
   }
-  if (problem) return `Everyone's in, but no place yet. ${problem.message} ${problem.next_step}`
+  if (problem) {
+    return `Everyone's in, but no place yet. ${problem.message} ${problem.next_step}${notComing}`
+  }
   if (!proposal) return `${meetup.title}.`
   const where = `${proposal.venue.name}, ${proposal.venue.address}, on ${proposal.time_label}`
-  if (meetup.phase === 'confirmed') return `Confirmed: ${where}. ${proposal.reason}`
-  const waiting = proposal.awaiting.length
-    ? ` Waiting for ${joinNames(proposal.awaiting)} to answer.`
-    : ''
-  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${waiting}`
+  if (meetup.phase === 'confirmed') return `Confirmed: ${where}. ${proposal.reason}${notComing}`
+  const { up, down } = proposal.votes
+  const votes = ` ${up} thumbs up, ${down} down so far${proposal.awaiting.length ? `; ${joinNames(proposal.awaiting)} still to vote` : ''}.`
+  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${votes}${notComing}`
 }
 
 /**
@@ -259,8 +285,12 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       ),
       is_fairest: isFairest,
       hours_that_day: hoursOn(venue, startsAt?.setZone(meetup.timezone).weekday),
+      votes: {
+        up: meetup.attendees.filter((a) => voteIn(a, 'proposed') === 'up').length,
+        down: meetup.attendees.filter((a) => voteIn(a, 'proposed') === 'down').length,
+      },
       awaiting: meetup.attendees
-        .filter((a) => a.role === 'guest' && a.response === null)
+        .filter((a) => isComing(a) && voteIn(a, 'proposed') === null)
         .map((a) => firstName(a.fullName)),
     }
   }
@@ -288,7 +318,8 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
               location: { lat: viewer.originLat, lng: viewer.originLng },
             }
           : null,
-      response: responseOf(viewer, phase),
+      rsvp: rsvpOf(viewer),
+      vote: voteIn(viewer, phase),
     },
     attendees: meetup.attendees.map((attendee) => ({
       attendee_id: attendee.id,
@@ -296,7 +327,8 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       first_name: firstName(attendee.fullName),
       role: attendee.role,
       presence: presenceOf(attendee),
-      response: responseOf(attendee, phase),
+      rsvp: rsvpOf(attendee),
+      vote: voteIn(attendee, phase),
       is_viewer: attendee.id === viewer?.id,
     })),
     waiting_on: waiting,

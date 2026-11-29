@@ -18,7 +18,8 @@ export type ScannedRoutes = {
     'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
-    'meetups.respond': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.vote': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.rsvp': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.something_else': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.confirm': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
@@ -54,7 +55,8 @@ export type ScannedRoutes = {
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
-    'meetups.respond': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.vote': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.rsvp': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.something_else': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.confirm': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }

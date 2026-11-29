@@ -244,13 +244,11 @@ document.addEventListener('submit', (event) => {
   const form = event.target.closest('#meetup-people form[data-swap]')
   if (!form) return
   event.preventDefault()
-  const submit = form.querySelector('[type=submit]')
-  if (submit) submit.disabled = true
-  swapPeople(
-    form.action,
-    { method: 'POST', body: new FormData(form) },
-    { closing: form.dataset.swap === 'close' }
-  )
+  // Read first: the submitter carries its own value (the thumbs share one
+  // form), and a disabled button's value isn't sent.
+  const body = new FormData(form, event.submitter)
+  form.querySelectorAll('[type=submit]').forEach((button) => (button.disabled = true))
+  swapPeople(form.action, { method: 'POST', body }, { closing: form.dataset.swap === 'close' })
 })
 
 document.addEventListener('click', (event) => {

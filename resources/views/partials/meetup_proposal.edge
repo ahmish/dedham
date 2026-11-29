@@ -1,6 +1,7 @@
 {{--
   The place on offer, from view.proposal: what it is, when, why, and
-  (for someone who has picked their name) their answer. Every detail is
+  (for someone coming) a thumbs up or down. A thumbs down offers
+  something else: closer, cheaper, or another place. Every detail is
   optional because providers and places vary; a map can go in the
   marked spot, from view.proposal.venue.location and, for the viewer
   only, view.viewer.starting_point.location.
@@ -46,60 +47,57 @@
     </p>
   @end
 
-  @if(view.meetup.phase === 'proposed')
-    <p class="meetup__awaiting">
-      @if(proposal.awaiting.length)
-        Waiting for {{ proposal.awaiting.length === 1 ? proposal.awaiting[0] : proposal.awaiting.slice(0, -1).join(', ') + ' and ' + proposal.awaiting.at(-1) }} to answer.
-      @else
-        Everyone has answered.
-      @end
-    </p>
-  @end
-
-  @if(view.actions.includes('accept') || view.actions.includes('decline') || view.actions.includes('ask_closer') || view.actions.includes('ask_cheaper') || view.actions.includes('confirm'))
+  @if(view.actions.includes('vote_up'))
     <div class="meetup__answers">
-      @if(view.viewer && view.viewer.response === 'accepted' && view.viewer.role === 'guest')
-        <p class="meetup__answered">You said it works for you.</p>
-      @elseif(view.viewer && view.viewer.response === 'declined')
-        <p class="meetup__answered">You said you can't make it.</p>
+      {{-- One choice: the pressed thumb is yours; pick the other to change it. --}}
+      @form({ route: 'meetups.vote', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__votes' })
+        <button type="submit" name="vote" value="up" class="meetup__vote" aria-pressed="{{ view.viewer.vote === 'up' }}" aria-label="Thumbs up: works for me">
+          <span aria-hidden="true">👍</span>
+          @if(proposal.votes.up)
+            <span class="meetup__vote-count">{{ proposal.votes.up }}</span>
+          @end
+        </button>
+        <button type="submit" name="vote" value="down" class="meetup__vote" aria-pressed="{{ view.viewer.vote === 'down' }}" aria-label="Thumbs down: doesn't work for me">
+          <span aria-hidden="true">👎</span>
+          @if(proposal.votes.down)
+            <span class="meetup__vote-count">{{ proposal.votes.down }}</span>
+          @end
+        </button>
       @end
 
-      @if(view.actions.includes('accept'))
-        @form({ route: 'meetups.respond', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
-          <input type="hidden" name="response" value="accepted" />
-          <button type="submit" class="btn btn--primary btn--block">Works for me</button>
+      @if(view.viewer.vote === 'down')
+        @if(view.actions.includes('ask_closer') || view.actions.includes('ask_cheaper') || view.actions.includes('ask_other'))
+          <div class="meetup__something-else">
+            <span class="tag">Something else</span>
+            <div class="meetup__choices-row">
+              @if(view.actions.includes('ask_closer'))
+                @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                  <input type="hidden" name="want" value="closer" />
+                  <button type="submit" class="btn btn--secondary btn--block">Closer to me</button>
+                @end
+              @end
+              @if(view.actions.includes('ask_cheaper'))
+                @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                  <input type="hidden" name="want" value="cheaper" />
+                  <button type="submit" class="btn btn--secondary btn--block">Cheaper</button>
+                @end
+              @end
+              @if(view.actions.includes('ask_other'))
+                @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                  <input type="hidden" name="want" value="other" />
+                  <button type="submit" class="btn btn--secondary btn--block">Another place</button>
+                @end
+              @end
+            </div>
+          </div>
+        @else
+          <p class="meetup__hint">No other place we found is still fair for everyone.</p>
         @end
       @end
+
       @if(view.actions.includes('confirm'))
         @form({ route: 'meetups.confirm', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
           <button type="submit" class="btn btn--primary btn--block">Confirm for everyone</button>
-        @end
-      @end
-
-      @if(view.actions.includes('ask_closer') || view.actions.includes('ask_cheaper'))
-        <div class="meetup__something-else">
-          <span class="tag">Something else</span>
-          <div class="meetup__choices-row">
-            @if(view.actions.includes('ask_closer'))
-              @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
-                <input type="hidden" name="want" value="closer" />
-                <button type="submit" class="btn btn--secondary btn--block">Closer to me</button>
-              @end
-            @end
-            @if(view.actions.includes('ask_cheaper'))
-              @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
-                <input type="hidden" name="want" value="cheaper" />
-                <button type="submit" class="btn btn--secondary btn--block">Cheaper</button>
-              @end
-            @end
-          </div>
-        </div>
-      @end
-
-      @if(view.actions.includes('decline'))
-        @form({ route: 'meetups.respond', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__decline' })
-          <input type="hidden" name="response" value="declined" />
-          <button type="submit" class="meetup__link meetup__link--first">I can't make it</button>
         @end
       @end
     </div>

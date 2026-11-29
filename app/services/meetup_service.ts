@@ -114,11 +114,21 @@ function startingPointColumns({ place }: StartingPoint) {
 }
 
 /**
+ * Who's in: everyone who has said where they're coming from, or that they
+ * can't make it. The places are looked for once everyone is in.
+ */
+export function isIn(attendee: Attendee): boolean {
+  return attendee.state !== 'invited'
+}
+
+/** Coming, with a starting point: the people the place is fair for. */
+export function isComing(attendee: Attendee): boolean {
+  return attendee.state === 'responded'
+}
+
+/**
  * An attendee says where they're coming from (or changes it). `attendee`
- * is one of `meetup.attendees`. When that makes everyone in, the places are
- * ranked first and saved in the same transaction as the starting point,
- * so no page ever sees everyone in without the proposal that goes with it
- * (unless the maps provider failed: then the page offers to try again).
+ * is one of `meetup.attendees`.
  */
 export async function setStartingPoint(
   meetup: Meetup,
@@ -126,8 +136,38 @@ export async function setStartingPoint(
   start: StartingPoint
 ): Promise<void> {
   attendee.merge(startingPointColumns(start))
-  const everyoneIn = meetup.attendees.every((a) => a.state !== 'invited')
-  const ranked = everyoneIn ? await tryRankVenues(meetup, meetup.attendees) : []
+  await saveAndPropose(meetup, attendee)
+}
+
+/**
+ * The RSVP: whether a guest is coming at all. Can't make it keeps their
+ * starting point, so coming after all needs nothing re-entered. Until the
+ * place is confirmed, the group has changed, so the place is looked for
+ * again; once confirmed it stands, and only the RSVP changes.
+ */
+export async function setRsvp(meetup: Meetup, attendee: Attendee, coming: boolean) {
+  if (attendee.role === 'organiser') return
+  if (coming === (attendee.state !== 'declined')) return
+  attendee.merge({
+    state: !coming ? 'declined' : attendee.originLat === null ? 'invited' : 'responded',
+    vote: null,
+  })
+  if (meetup.status === 'confirmed') {
+    await attendee.save()
+    return
+  }
+  await saveAndPropose(meetup, attendee)
+}
+
+/**
+ * Save a change to who's in. When that makes everyone in, the places are
+ * ranked first and saved in the same transaction, so no page ever sees
+ * everyone in without the proposal that goes with it (unless the maps
+ * provider failed: then the page offers to try again).
+ */
+async function saveAndPropose(meetup: Meetup, attendee: Attendee) {
+  const everyoneIn = meetup.attendees.every(isIn)
+  const ranked = everyoneIn ? await tryRankVenues(meetup, meetup.attendees.filter(isComing)) : []
 
   await db.transaction(async (trx) => {
     attendee.useTransaction(trx)
@@ -138,8 +178,8 @@ export async function setStartingPoint(
 
 /** Look for a place again, after the maps provider failed. */
 export async function proposeAgain(meetup: Meetup): Promise<void> {
-  if (!meetup.attendees.every((a) => a.state !== 'invited')) return
-  const ranked = await tryRankVenues(meetup, meetup.attendees)
+  if (!meetup.attendees.every(isIn)) return
+  const ranked = await tryRankVenues(meetup, meetup.attendees.filter(isComing))
   await db.transaction((trx) => saveProposal(meetup, ranked, true, trx))
 }
 
@@ -176,7 +216,7 @@ async function saveProposal(
   }
 
   // A new proposal (or none) starts the agreeing over.
-  await clearResponses(meetup.id, trx)
+  await clearVotes(meetup.id, trx)
   meetup.useTransaction(trx)
   meetup.merge({
     status: 'planning',
@@ -192,22 +232,24 @@ async function saveProposal(
   await meetup.save()
 }
 
-/** Nobody has answered the place on offer (it is new, or there is none). */
-export async function clearResponses(meetupId: string, trx?: TransactionClientContract) {
+/** Nobody has voted on the place on offer (it is new, or there is none). */
+export async function clearVotes(meetupId: string, trx?: TransactionClientContract) {
   await (trx ?? db)
     .from('attendees')
     .where('meetup_id', meetupId)
-    .update({ response: null, updated_at: new Date() })
+    .update({ vote: null, updated_at: new Date() })
 }
 
 /**
- * Where an attendee stands, as every surface shows it: "open" (nobody
- * has claimed them), "claimed" (someone has, but hasn't said where
- * they're coming from yet) or "responded".
+ * Where an attendee stands, as every surface shows it (their RSVP):
+ * "open" (nobody has claimed them), "claimed" (someone has, but hasn't
+ * answered yet), "responded" (coming, with a starting point) or
+ * "declined" (can't make it).
  */
-export type Presence = 'open' | 'claimed' | 'responded'
+export type Presence = 'open' | 'claimed' | 'responded' | 'declined'
 
 export function presenceOf(attendee: Attendee): Presence {
+  if (attendee.state === 'declined') return 'declined'
   if (attendee.state !== 'invited') return 'responded'
   return attendee.claimToken === null ? 'open' : 'claimed'
 }
@@ -240,7 +282,7 @@ export async function claimAttendee(attendee: Attendee): Promise<string | null> 
 
 /**
  * "Not me": the attendee is free to claim again and back to not having
- * responded, with their starting point cleared.
+ * responded (or declined), with their starting point cleared.
  */
 export async function releaseAttendee(attendee: Attendee): Promise<void> {
   // Someone is no longer in, so the proposal (or why there is none) no longer stands.
@@ -251,9 +293,9 @@ export async function releaseAttendee(attendee: Attendee): Promise<void> {
     status: 'planning',
     updated_at: new Date(),
   })
-  await clearResponses(attendee.meetupId)
+  await clearVotes(attendee.meetupId)
   attendee.merge({
-    response: null,
+    vote: null,
     claimToken: null,
     originLat: null,
     originLng: null,

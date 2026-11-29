@@ -17,7 +17,7 @@ async function respondAs(page: Page, url: string, name: string, query: string) {
   await page.getByRole('combobox', { name: 'Where are you coming from?' }).fill(query)
   await page.getByRole('option').filter({ hasText: query }).first().click()
   await page.getByRole('button', { name: 'Save' }).click()
-  await page.locator('p.meetup__mine').waitFor()
+  await page.locator('.meetup__coming-from').waitFor()
 }
 
 test.group('Agreeing in the browser', (group) => {
@@ -46,8 +46,9 @@ test.group('Agreeing in the browser', (group) => {
     await respondAs(dev, url, 'Dev Patel', 'Providence')
     await dev.locator('.meetup__proposal').waitFor()
     const firstPick = await dev.locator('.meetup__venue').innerText()
-    assert.equal(await dev.locator('[data-phase-label]').textContent(), 'Place proposed')
+    assert.equal(await dev.locator('[data-phase-label]').textContent(), 'Agreeing on a place')
 
+    await dev.getByRole('button', { name: "Thumbs down: doesn't work for me" }).click()
     await dev.getByRole('button', { name: 'Closer to me' }).click()
     await dev.locator('.meetup__notice').waitFor()
     const newPick = await dev.locator('.meetup__venue').innerText()
@@ -55,7 +56,7 @@ test.group('Agreeing in the browser', (group) => {
 
     // Sara's open page notices the new place by itself.
     await sara.locator('.meetup__venue', { hasText: newPick }).waitFor({ timeout: 10000 })
-    await sara.getByRole('button', { name: 'Works for me' }).click()
+    await sara.getByRole('button', { name: 'Thumbs up: works for me' }).click()
     await sara.locator('.meetup__proposal--confirmed').waitFor()
     assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Confirmed')
 

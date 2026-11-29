@@ -2,20 +2,27 @@ import db from '@adonisjs/lucid/services/db'
 import type Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
 import type VenueCandidate from '#models/venue_candidate'
-import { clearResponses } from '#services/meetup_service'
+import { clearVotes, isComing } from '#services/meetup_service'
 
 /**
- * Slice 4: agreeing on the place. Everyone sees the place on offer (the
- * fairest at first) and answers it: works for me, something else, or
- * can't make it. Asking for something else picks another of the places
- * already found, so planning never starts over.
+ * Slice 4: agreeing on the place. Everyone coming sees the place on offer
+ * (the fairest at first) and gives it a thumbs up or down; a thumbs down
+ * can ask for something else, which picks another of the places already
+ * found, so planning never starts over. Whether someone is coming at all
+ * is their RSVP (meetup_service.setRsvp), not a vote.
  */
 
-export const RESPONSES = ['accepted', 'declined'] as const
-export type Response = (typeof RESPONSES)[number]
+export const VOTES = ['up', 'down'] as const
+export type Vote = (typeof VOTES)[number]
+
+/** A vote as it counts: the organiser counts as up until they say otherwise (Decision 1). */
+export function voteOf(attendee: Attendee): Vote | null {
+  const given = (attendee.vote as Vote | null) ?? null
+  return given ?? (attendee.role === 'organiser' ? 'up' : null)
+}
 
 /** What someone can ask for instead of the place on offer. */
-export const WANTS = ['closer', 'cheaper'] as const
+export const WANTS = ['closer', 'cheaper', 'other'] as const
 export type Want = (typeof WANTS)[number]
 
 /**
@@ -41,6 +48,8 @@ export function selectedVenue(meetup: Meetup): VenueCandidate | null {
  * longer than the longest trip to the current place.
  * - closer: the place that most shortens their trip.
  * - cheaper: the place with the lowest price level, below the current one.
+ * - other: the next fairest place after the current one (back to the
+ *   fairest after the last), for someone who doesn't like the place itself.
  */
 export function alternativeFor(
   meetup: Meetup,
@@ -64,6 +73,11 @@ export function alternativeFor(
     )
   }
 
+  if (want === 'other') {
+    const byRank = fair.sort((a, b) => a.rank - b.rank)
+    return byRank.find((candidate) => candidate.rank > current.rank) ?? byRank[0] ?? null
+  }
+
   const price = (candidate: VenueCandidate) => candidate.venueDetails().priceLevel
   const currentPrice = price(current)
   if (currentPrice === undefined) return null
@@ -75,27 +89,29 @@ export function alternativeFor(
 }
 
 /**
- * Confirmed (Decision 1) when every guest who hasn't declined has
- * accepted, and at least one has; creating the meetup counts as the
- * organiser's acceptance. The organiser can also confirm outright.
+ * Confirmed (Decision 1) when everyone coming gives the place a thumbs up,
+ * with at least one guest among them; the organiser counts as up unless
+ * they voted down. The organiser can also confirm outright.
  */
 export function everyoneAgrees(meetup: Meetup): boolean {
-  const guests = meetup.attendees.filter((attendee) => attendee.role === 'guest')
-  const coming = guests.filter((guest) => guest.response !== 'declined')
-  return coming.length > 0 && coming.every((guest) => guest.response === 'accepted')
+  const coming = meetup.attendees.filter(isComing)
+  return (
+    coming.some((attendee) => attendee.role === 'guest') &&
+    coming.every((attendee) => voteOf(attendee) === 'up')
+  )
 }
 
-/** Whether the place on offer can still be answered (not confirmed, and there is one). */
+/** Whether the place on offer can still be voted on (not confirmed, and there is one). */
 export function isOpenForAnswers(meetup: Meetup): boolean {
   return meetup.status === 'planning' && selectedVenue(meetup) !== null
 }
 
-/** An attendee answers the place on offer. Confirms the meetup when that completes it. */
-export async function respond(meetup: Meetup, attendee: Attendee, response: Response) {
-  if (!isOpenForAnswers(meetup)) return
+/** Thumbs up or down on the place on offer. Confirms the meetup when that completes it. */
+export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote) {
+  if (!isOpenForAnswers(meetup) || !isComing(attendee)) return
   await db.transaction(async (trx) => {
     attendee.useTransaction(trx)
-    attendee.response = response
+    attendee.vote = choice
     await attendee.save()
     if (everyoneAgrees(meetup)) {
       meetup.useTransaction(trx)
@@ -107,8 +123,7 @@ export async function respond(meetup: Meetup, attendee: Attendee, response: Resp
 
 /**
  * "Something else": switch to the place that best meets the wish. A new
- * place resets everyone's answers, and whoever asked counts as accepting
- * it. Returns the new place, or null when nothing qualifies (the place on
+ * place resets everyone's votes, and whoever asked counts as a thumbs up. Returns the new place, or null when nothing qualifies (the place on
  * offer stays).
  */
 export async function askForSomethingElse(
@@ -116,15 +131,15 @@ export async function askForSomethingElse(
   attendee: Attendee,
   want: Want
 ): Promise<VenueCandidate | null> {
-  if (!isOpenForAnswers(meetup)) return null
+  if (!isOpenForAnswers(meetup) || !isComing(attendee)) return null
   const next = alternativeFor(meetup, attendee, want)
   if (!next) return null
 
   await db.transaction(async (trx) => {
-    await clearResponses(meetup.id, trx)
-    for (const other of meetup.attendees) other.response = null
+    await clearVotes(meetup.id, trx)
+    for (const other of meetup.attendees) other.vote = null
     attendee.useTransaction(trx)
-    attendee.response = 'accepted'
+    attendee.vote = 'up'
     await attendee.save()
     meetup.useTransaction(trx)
     meetup.selectedCandidateId = next.id

@@ -1,0 +1,5 @@
+{{-- "I can't make it": the RSVP, in your own row of "Who's coming". --}}
+@form({ route: 'meetups.rsvp', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__rsvp-no' })
+  <input type="hidden" name="rsvp" value="no" />
+  <button type="submit" class="meetup__link">I can't make it</button>
+@end

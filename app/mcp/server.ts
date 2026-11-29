@@ -103,7 +103,7 @@ export function buildMcpServer(): McpServer {
         'and especially when they need a time or a fair place that suits everyone. ' +
         'It returns a link they share with the people invited; the service then gathers where everyone is coming from ' +
         'and proposes a place. Use get_meetup to check on a meetup you created, and respond_to_proposal ' +
-        'when the organiser wants to confirm the proposed place or asks for somewhere closer or cheaper.',
+        'when the organiser wants to confirm the proposed place or asks for somewhere closer, cheaper or just different.',
     }
   )
 
@@ -178,7 +178,8 @@ export function buildMcpServer(): McpServer {
       description:
         "Read a meetup as the organiser sees it: who has said where they're coming from, and once everyone " +
         'has, the proposed place (name, address, kind, rating, price, hours, maps link), the time, why it ' +
-        "was picked, the organiser's own trip, who has accepted, and whether it is confirmed. " +
+        "was picked, the organiser's own trip, who is coming and who can't make it, thumbs up and " +
+        'down on the place and who has yet to vote, and whether it is confirmed. ' +
         'The summary can be relayed as is.',
       inputSchema: { meetup_id: z.string().max(64) },
       annotations: { readOnlyHint: true },
@@ -196,12 +197,13 @@ export function buildMcpServer(): McpServer {
       title: 'Respond to the proposed place',
       description:
         "Answer the proposed place for the organiser: 'confirm' it for everyone now, or ask for something " +
-        "else: 'ask_closer' (a place closer to the organiser) or 'ask_cheaper'. Something else picks from " +
-        'the places already found, keeps it fair for everyone, and asks the guests again. Only use what ' +
+        "else: 'ask_closer' (a place closer to the organiser), 'ask_cheaper', or 'ask_other' (the next " +
+        'fairest place, when the organiser just wants a different one). Something else picks from ' +
+        'the places already found, keeps it fair for everyone, and asks the guests to vote again. Only use what ' +
         'the organiser asked for. Returns the meetup as get_meetup does.',
       inputSchema: {
         meetup_id: z.string().max(64),
-        response: z.enum(['confirm', 'ask_closer', 'ask_cheaper']),
+        response: z.enum(['confirm', 'ask_closer', 'ask_cheaper', 'ask_other']),
       },
     },
     async ({ meetup_id: meetupId, response }) => {
@@ -217,13 +219,14 @@ export function buildMcpServer(): McpServer {
         await confirm(meetup)
         return result(organiserState((await findMeetupById(meetupId))!))
       }
-      const want = response === 'ask_closer' ? 'closer' : 'cheaper'
+      const want =
+        response === 'ask_closer' ? 'closer' : response === 'ask_cheaper' ? 'cheaper' : 'other'
       const next = await askForSomethingElse(meetup, organiser, want)
       const after = organiserState((await findMeetupById(meetupId))!)
       if (!next) {
         return result({
           ...after,
-          summary: `There's no ${want === 'closer' ? 'closer' : 'cheaper'} place that stays fair for everyone, so ${before.proposal.venue.name} stays. ${after.summary}`,
+          summary: `There's no ${want} place that stays fair for everyone, so ${before.proposal.venue.name} stays. ${after.summary}`,
         })
       }
       return result(after)

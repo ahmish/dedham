@@ -37,7 +37,7 @@ const search = (page: Page) => page.getByRole('combobox', { name: 'Where are you
 const suggestions = (page: Page) => page.getByRole('option')
 const saveButton = (page: Page) => page.getByRole('button', { name: 'Save' })
 /** Your own row once saved: "Coming from Somerville, MA. Change" */
-const saved = (page: Page) => page.locator('p.meetup__mine')
+const saved = (page: Page) => page.locator('.meetup__coming-from')
 const waitForSaved = (page: Page) => saved(page).waitFor()
 
 async function searchAndChoose(page: Page, query: string, choice: string) {
@@ -299,7 +299,7 @@ test.group('Starting point | two devices', (group) => {
     await laptop.goto(`${baseUrl}/m/${meetup.linkToken}`)
     const saraRow = laptop.locator('.meetup__person', { hasText: 'Sara Khan' })
     assert.equal(await laptop.getByRole('button', { name: "I'm Sara Khan" }).count(), 0)
-    assert.include(await saraRow.innerText(), 'Ready')
+    assert.include(await saraRow.innerText(), 'Coming')
     assert.notInclude(await laptop.content(), 'Somerville')
 
     // The phone says it isn't Sara after all.

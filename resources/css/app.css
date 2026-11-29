@@ -1259,22 +1259,44 @@ input {
 .meetup__proposal--confirmed > .tag {
   color: var(--ok);
 }
-.meetup__awaiting {
-  margin: 12px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.95rem;
-}
-/* Your answer to the place on offer. */
+/* Your vote on the place on offer: one thumb pressed at a time. */
 .meetup__answers {
   display: grid;
   gap: 10px;
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
 }
-.meetup__answered {
-  margin: 0;
-  color: var(--ok);
+.meetup__votes {
+  display: flex;
+  gap: 8px;
+}
+.meetup__vote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 56px;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.meetup__vote:hover,
+.meetup__vote:focus-visible {
+  background: var(--paper);
+}
+.meetup__vote[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+.meetup__vote-count {
+  font-size: 0.9rem;
+  color: var(--muted);
 }
 .meetup__something-else {
   display: grid;
@@ -1285,8 +1307,22 @@ input {
   grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 8px;
 }
-.meetup__decline {
-  justify-self: center;
+/* Your own row: coming from..., and the RSVP. */
+.meetup__rsvp {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.meetup__row-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.meetup__row-actions .meetup__link,
+.meetup__rsvp .meetup__link {
+  margin-left: 0;
 }
 .meetup__notice {
   margin: 0 0 16px;
@@ -1295,8 +1331,8 @@ input {
   background: var(--paper);
   color: var(--ink);
 }
-.meetup__state[data-state='accepted'] {
-  color: var(--ok);
+.meetup__state[data-state='declined'] {
+  color: var(--subtle);
 }
 
 /*

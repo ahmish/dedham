@@ -11,18 +11,18 @@ import {
   releaseAttendee,
   findMeetupByToken,
   proposeAgain,
+  setRsvp,
   setStartingPoint,
   startingPointWords,
 } from '#services/meetup_service'
 import { meetupState, type MeetupState } from '#services/meetup_state'
-import { askForSomethingElse, confirm, respond, WANTS } from '#services/agreement_service'
+import { askForSomethingElse, confirm, vote, VOTES, WANTS } from '#services/agreement_service'
 import { geo } from '#services/geo/index'
 import { GeoUnavailableError } from '#services/geo/types'
 
 const claimValidator = vine.compile(vine.object({ attendee_id: vine.string().uuid() }))
-const respondValidator = vine.compile(
-  vine.object({ response: vine.enum(['accepted', 'declined'] as const) })
-)
+const voteValidator = vine.compile(vine.object({ vote: vine.enum(VOTES) }))
+const rsvpValidator = vine.compile(vine.object({ rsvp: vine.enum(['yes', 'no'] as const) }))
 const somethingElseValidator = vine.compile(vine.object({ want: vine.enum(WANTS) }))
 
 const startingPointValidator = vine.compile(
@@ -87,14 +87,14 @@ interface PageState {
 
 /**
  * Changes whenever anything another device would want to see changes:
- * who has claimed or responded, answers, the place on offer, the phase.
+ * who has claimed or responded, RSVPs, votes, the place on offer, the phase.
  * The page polls it to know when to fetch the section again.
  */
 function fingerprint(state: MeetupState): string {
   return [
     state.meetup.phase,
     state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
-    ...state.attendees.map((a) => `${a.presence}:${a.response ?? ''}`),
+    ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
   ].join('|')
 }
 
@@ -321,19 +321,31 @@ export default class MeetupsController {
     return meetupState(meetup, currentAttendee(ctx, meetup))
   }
 
-  /** Works for me, or can't make it, for the place on offer. */
-  async respond(ctx: HttpContext) {
+  /** Thumbs up or down on the place on offer. */
+  async vote(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
     const me = currentAttendee(ctx, meetup)
     if (!me) return ctx.response.forbidden()
 
-    const { response } = await ctx.request.validateUsing(respondValidator)
-    await respond(meetup, me, response)
+    const { vote: choice } = await ctx.request.validateUsing(voteValidator)
+    await vote(meetup, me, choice)
     return answer(ctx, meetup, { me })
   }
 
-  /** Something else: a place closer to me, or cheaper, from the places already found. */
+  /** The RSVP: can't make it, or coming after all. */
+  async rsvp(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me) return ctx.response.forbidden()
+
+    const { rsvp } = await ctx.request.validateUsing(rsvpValidator)
+    await setRsvp(meetup, me, rsvp === 'yes')
+    return answer(ctx, meetup, { me })
+  }
+
+  /** Something else: closer to me, cheaper, or another place, from the places already found. */
   async somethingElse(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
@@ -342,9 +354,14 @@ export default class MeetupsController {
 
     const { want } = await ctx.request.validateUsing(somethingElseValidator)
     const next = await askForSomethingElse(meetup, me, want)
+    const words = {
+      closer: 'a place closer to you',
+      cheaper: 'a cheaper place',
+      other: 'another place',
+    }
     const notice = next
-      ? `Here's ${want === 'closer' ? 'a place closer to you' : 'a cheaper place'}. Everyone has been asked again.`
-      : `There's no ${want === 'closer' ? 'closer' : 'cheaper'} place that stays fair for everyone, so the place stays as it is.`
+      ? `Here's ${words[want]}. Everyone can vote on it again.`
+      : `There's no ${want} place that stays fair for everyone, so the place stays as it is.`
     return answer(ctx, meetup, { me, notice })
   }
 
