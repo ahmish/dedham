@@ -124,7 +124,7 @@ test.group('Agreeing | thumbs up or down', (group) => {
 
     const state = await stateAs(client, meetup, 'Dev Patel')
     assert.equal(state.meetup.phase, 'proposed')
-    assert.deepEqual(state.proposal.votes, { up: 2, down: 0 })
+    assert.deepEqual(state.proposal.votes, { up: 1, down: 0 }, 'guests only')
     assert.deepEqual(state.proposal.awaiting, ['Dev'])
     assert.deepEqual(
       state.attendees.map((a: { first_name: string; rsvp: string; vote: string | null }) => [
@@ -418,8 +418,10 @@ test.group('Agreeing | the organiser decides', (group) => {
     assert,
   }) => {
     const meetup = await proposedMeetup(client)
+    await vote(client, meetup, 'Sara Khan', 'up')
     await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Too far' })
     const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.deepEqual(host.proposal.votes, { up: 1, down: 1 })
     const pick = host.proposal.alternatives[0]
 
     const response = await post(client, meetup, 'Ahmed Abdalla', 'choose', {
@@ -433,6 +435,7 @@ test.group('Agreeing | the organiser decides', (group) => {
     assert.isNull(dev.voteComment)
     const sara = await stateAs(client, meetup, 'Sara Khan')
     assert.equal(sara.proposal.venue.candidate_id, pick.candidate_id)
+    assert.deepEqual(sara.proposal.votes, { up: 0, down: 0 })
     assert.isFalse(sara.proposal.is_fairest)
     assert.include(sara.proposal.reason, 'still fair for the group')
   })

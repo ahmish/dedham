@@ -146,6 +146,10 @@ export interface MeetupState {
     /** The venue's hours on the day of the meetup: "Tuesday: 7:00 AM – 6:00 PM". */
     hours_that_day: string | null
     /** Thumbs up and down so far, from everyone coming. */
+    /**
+     * Guests' thumbs up and down so far (the organiser decides rather than
+     * votes). Back to zero whenever a new place is offered.
+     */
     votes: { up: number; down: number }
     /** First names of those coming who haven't voted yet. */
     awaiting: string[]
@@ -291,6 +295,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
   if (venue) {
     const isFairest = venue.rank === 1
     const isOrganiser = viewer?.role === 'organiser'
+    const guests = meetup.attendees.filter((a) => a.role === 'guest')
     const mine = viewer ? venue.minutesFor(viewer.id) : null
     const startsAt = proposedTime(meetup)
     proposal = {
@@ -306,8 +311,8 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       is_fairest: isFairest,
       hours_that_day: hoursOn(venue, startsAt?.setZone(meetup.timezone).weekday),
       votes: {
-        up: meetup.attendees.filter((a) => voteIn(a, 'proposed') === 'up').length,
-        down: meetup.attendees.filter((a) => voteIn(a, 'proposed') === 'down').length,
+        up: guests.filter((a) => voteIn(a, 'proposed') === 'up').length,
+        down: guests.filter((a) => voteIn(a, 'proposed') === 'down').length,
       },
       awaiting: meetup.attendees
         .filter((a) => isComing(a) && voteIn(a, 'proposed') === null)
