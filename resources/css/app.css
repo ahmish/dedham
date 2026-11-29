@@ -978,9 +978,6 @@ input {
 .meetup__claim-button:focus-visible {
   background: var(--paper);
 }
-.meetup__hint--lead {
-  margin: 0;
-}
 /* Your own row: your starting point, or the form to set it. */
 .meetup__person--me {
   padding-left: 12px;
@@ -1253,4 +1250,85 @@ input {
  */
 .home--top {
   justify-content: flex-start;
+}
+
+/* Agent console (hidden) */
+.agent__form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.agent__form *,
+.agent__form *::before,
+.agent__form *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.agent__field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.agent__field input[type='text'],
+.agent__field input[type='datetime-local'],
+.agent__field textarea,
+.agent__field select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+}
+.agent__choice {
+  display: flex;
+  gap: 16px;
+}
+.agent__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+@media (max-width: 480px) {
+  .agent__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.agent__outcome {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--ok);
+  border-radius: var(--r);
+  background: var(--paper);
+}
+.agent__outcome--error {
+  border-left-color: #b42318;
+}
+.agent__headline {
+  margin: 0;
+  font-weight: 600;
+}
+.agent__summary {
+  margin: 0;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.agent__json summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.agent__json pre {
+  margin: 8px 0 0;
+  padding: 10px;
+  overflow-x: auto;
+  border-radius: var(--r);
+  background: var(--card);
+  font-family: var(--mono);
+  font-size: 0.8rem;
 }

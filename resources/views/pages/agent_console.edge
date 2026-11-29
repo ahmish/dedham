@@ -1,0 +1,93 @@
+@layouts.marketing({ title: 'Agent console' })
+  <div class="home">
+    <article class="prose-card agent">
+      <div class="pc-top">
+        <span class="pc-status mono tag">
+          <span class="dot"></span>
+          Hidden · plays the organiser's assistant
+        </span>
+      </div>
+
+      <h1 class="pc-lead">Agent console</h1>
+      <p class="pc-para">
+        Calls <code>create_meetup</code> exactly as an assistant would, then links to the new meetup.
+      </p>
+
+      @if(outcome)
+        <section class="agent__outcome {{ outcome.isError ? 'agent__outcome--error' : '' }}" aria-live="polite">
+          @if(outcome.isError)
+            <p class="agent__headline">The tool refused: <code>{{ outcome.code ?? 'error' }}</code></p>
+            <p class="agent__summary">{{ outcome.summary }}</p>
+          @else
+            <p class="agent__headline">Meetup created</p>
+            <p class="agent__summary">{{ outcome.summary }}</p>
+            <a class="btn btn--primary btn--block" href="{{ outcome.linkUrl }}" target="_blank" rel="noopener">
+              Open the meetup page
+            </a>
+          @end
+          <details class="agent__json">
+            <summary>What the agent sent</summary>
+            <pre>{{ outcome.request }}</pre>
+          </details>
+          <details class="agent__json">
+            <summary>What the tool returned</summary>
+            <pre>{{ outcome.response }}</pre>
+          </details>
+        </section>
+      @end
+
+      @form({ route: 'agent_console.run', routeParams: { secret }, method: 'POST', class: 'agent__form', 'x-data': `{ timeMode: '${form.time_mode}' }` })
+        <label class="agent__field">
+          <span class="tag">Kind of meetup</span>
+          <select name="intent">
+            @each(intent in intents)
+              <option value="{{ intent }}" {{ form.intent === intent ? 'selected' : '' }}>{{ intent }}</option>
+            @end
+          </select>
+        </label>
+
+        <label class="agent__field">
+          <span class="tag">Title (optional)</span>
+          <input type="text" name="title" value="{{ form.title }}" placeholder="Defaults to &quot;Coffee with …&quot;" />
+        </label>
+
+        <label class="agent__field">
+          <span class="tag">Organiser</span>
+          <input type="text" name="organiser_name" value="{{ form.organiser_name }}" />
+        </label>
+
+        <label class="agent__field">
+          <span class="tag">Invitees, one per line</span>
+          <textarea name="invitees" rows="3">{{ form.invitees }}</textarea>
+        </label>
+
+        <fieldset class="agent__field">
+          <legend class="tag">Time</legend>
+          <div class="agent__choice">
+            <label><input type="radio" name="time_mode" value="window" x-model="timeMode" /> Rough window</label>
+            <label><input type="radio" name="time_mode" value="start" x-model="timeMode" /> Agreed time</label>
+          </div>
+          <div class="agent__pair" x-show="timeMode === 'window'">
+            <input type="datetime-local" name="window_earliest" value="{{ form.window_earliest }}" aria-label="Earliest" />
+            <input type="datetime-local" name="window_latest" value="{{ form.window_latest }}" aria-label="Latest" />
+          </div>
+          <div x-show="timeMode === 'start'" x-cloak>
+            <input type="datetime-local" name="start" value="{{ form.start }}" aria-label="Start" />
+          </div>
+          <select name="timezone" aria-label="Time zone">
+            @each(zone in timezones)
+              <option value="{{ zone }}" {{ form.timezone === zone ? 'selected' : '' }}>{{ zone }}</option>
+            @end
+          </select>
+        </fieldset>
+
+        <fieldset class="agent__field">
+          <legend class="tag">Organiser's starting point (optional)</legend>
+          <input type="text" name="origin_address" value="{{ form.origin_address }}" placeholder="Leave blank to add it on the page" />
+        </fieldset>
+
+        <button type="submit" class="btn btn--primary btn--block">Generate meetup</button>
+      @end
+    </article>
+  </div>
+@end

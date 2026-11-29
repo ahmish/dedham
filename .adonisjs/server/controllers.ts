@@ -4,6 +4,7 @@
  */
 
 export const controllers = {
+  AgentConsole: () => import('#controllers/agent_console_controller'),
   Mcp: () => import('#controllers/mcp_controller'),
   Meetups: () => import('#controllers/meetups_controller'),
 }

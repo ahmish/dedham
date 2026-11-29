@@ -1,14 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import env from '#start/env'
 import { buildMcpServer } from '#mcp/server'
-
-function secretMatches(given: string, expected: string): boolean {
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
+import { mcpSecretMatches } from '#mcp/secret'
 
 /**
  * Streamable HTTP MCP endpoint in stateless mode: a fresh server and
@@ -16,8 +9,7 @@ function secretMatches(given: string, expected: string): boolean {
  */
 export default class McpController {
   async handle({ request, response, params }: HttpContext) {
-    const secret = env.get('MCP_SECRET')?.release()
-    if (!secret || !secretMatches(String(params.secret), secret)) {
+    if (!mcpSecretMatches(String(params.secret))) {
       return response.notFound()
     }
 

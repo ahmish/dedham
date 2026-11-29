@@ -24,9 +24,6 @@
         x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ meetup.attendees.map((a) => a.presence).join(',') }}', {{ !editing }})"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
-        @if(!me)
-          <p class="meetup__hint meetup__hint--lead">Tap your name to respond.</p>
-        @end
         @if(claimError)
           <p class="meetup__error" role="alert">{{ claimError }}</p>
         @end

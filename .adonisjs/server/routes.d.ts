@@ -7,6 +7,8 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'health': { paramsTuple?: []; params?: {} }
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'agent_console.show': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'agent_console.run': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -19,6 +21,7 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'health': { paramsTuple?: []; params?: {} }
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'agent_console.show': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -27,6 +30,7 @@ export type ScannedRoutes = {
     'home': { paramsTuple?: []; params?: {} }
     'health': { paramsTuple?: []; params?: {} }
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'agent_console.show': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -36,6 +40,7 @@ export type ScannedRoutes = {
   }
   POST: {
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
+    'agent_console.run': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }

@@ -40,8 +40,8 @@ test.group('Picking who you are', (group) => {
     const response = await client.get(`/m/${meetup.linkToken}`)
 
     response.assertStatus(200)
-    response.assertTextIncludes('Tap your name to respond.')
-    response.assertTextIncludes('Sara Khan')
+    response.assertTextIncludes("I'm Sara Khan")
+    response.assertTextIncludes("I'm Dev Patel")
   })
 
   test('tapping your name remembers you on this device', async ({ client, assert }) => {
@@ -533,7 +533,7 @@ test.group('The people section on its own (swapped in place by the page)', (grou
       .withCsrfToken()
 
     response.assertTextIncludes("I'm Sara Khan")
-    response.assertTextIncludes('Tap your name to respond.')
+    response.assertTextIncludes("I'm Dev Patel")
   })
 
   test('a problem saving keeps the form open with the message', async ({ client }) => {

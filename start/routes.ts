@@ -27,6 +27,13 @@ router.get('/health', () => ({ status: 'ok' })).as('health')
 router.any('/mcp/:secret', [controllers.Mcp, 'handle']).as('mcp')
 
 /**
+ * Agent console: a hidden page, behind the same secret, that plays the
+ * organiser's assistant and calls create_meetup to make a demo meetup.
+ */
+router.get('/agent/:secret', [controllers.AgentConsole, 'show']).as('agent_console.show')
+router.post('/agent/:secret', [controllers.AgentConsole, 'run']).as('agent_console.run')
+
+/**
  * The shared meetup page: one link per meetup, for every attendee.
  */
 router
