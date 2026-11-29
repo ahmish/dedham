@@ -246,6 +246,7 @@ test.group('GoogleGeoProvider', (group) => {
           {
             id: 'ChIJ-cafe-1',
             displayName: { text: 'Common Grounds' },
+            shortFormattedAddress: '12 Main St, Mansfield',
             formattedAddress: '12 Main St, Mansfield, MA 02048, USA',
             location: { latitude: 42.03, longitude: -71.22 },
             businessStatus: 'OPERATIONAL',
@@ -265,14 +266,14 @@ test.group('GoogleGeoProvider', (group) => {
       {
         placeId: 'ChIJ-cafe-1',
         name: 'Common Grounds',
-        address: '12 Main St, Mansfield, MA 02048, USA',
+        address: '12 Main St, Mansfield',
         lat: 42.03,
         lng: -71.22,
       },
     ])
     assert.equal(calls[0].url, 'https://places.googleapis.com/v1/places:searchNearby')
     assert.deepEqual(JSON.parse(String(calls[0].init.body)), {
-      includedTypes: ['cafe', 'coffee_shop'],
+      includedPrimaryTypes: ['cafe', 'coffee_shop'],
       maxResultCount: 20,
       rankPreference: 'POPULARITY',
       locationRestriction: {
@@ -283,6 +284,22 @@ test.group('GoogleGeoProvider', (group) => {
       (calls[0].init.headers as Record<string, string>)['X-Goog-FieldMask'],
       'places.businessStatus'
     )
+  })
+
+  test('without a short address, the full one is used without the country', async ({ assert }) => {
+    reply = () =>
+      json({
+        places: [
+          {
+            id: 'ChIJ-cafe-2',
+            displayName: { text: 'Corner Cup' },
+            formattedAddress: '130 Providence Hwy, East Walpole, MA 02032, USA',
+            location: { latitude: 42.15, longitude: -71.2 },
+          },
+        ],
+      })
+    const [venue] = await geo.searchVenues({ lat: 42.15, lng: -71.2 }, 5000, 'cafe')
+    assert.equal(venue.address, '130 Providence Hwy, East Walpole, MA 02032')
   })
 
   test('nothing nearby is an empty list', async ({ assert }) => {

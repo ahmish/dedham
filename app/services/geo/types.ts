@@ -19,7 +19,7 @@ export interface Venue {
   placeId: string
   /** "Common Grounds" */
   name: string
-  /** "12 Main St, Mansfield, MA 02048, USA" */
+  /** Street and town: "130 Providence Hwy, East Walpole" */
   address: string
   lat: number
   lng: number

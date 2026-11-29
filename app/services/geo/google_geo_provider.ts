@@ -10,7 +10,11 @@ import type {
 } from '#services/geo/types'
 import { GeoUnavailableError } from '#services/geo/types'
 
-/** Places API (New) place types for each kind of venue. */
+/**
+ * Places API (New) place types for each kind of venue, matched against a
+ * place's primary type only: a bookshop or burger chain that also lists
+ * "cafe" among its types isn't a café.
+ */
 const VENUE_TYPES: Record<VenueKind, string[]> = {
   cafe: ['cafe', 'coffee_shop'],
   breakfast: ['breakfast_restaurant', 'brunch_restaurant', 'cafe'],
@@ -146,10 +150,10 @@ export class GoogleGeoProvider implements GeoProvider {
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-FieldMask':
-          'places.id,places.displayName,places.formattedAddress,places.location,places.businessStatus',
+          'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.businessStatus',
       },
       body: JSON.stringify({
-        includedTypes: VENUE_TYPES[kind],
+        includedPrimaryTypes: VENUE_TYPES[kind],
         maxResultCount: 20,
         rankPreference: 'POPULARITY',
         locationRestriction: {
@@ -166,7 +170,7 @@ export class GoogleGeoProvider implements GeoProvider {
       .map((place: any) => ({
         placeId: place.id,
         name: place.displayName?.text ?? 'Unnamed place',
-        address: place.formattedAddress ?? '',
+        address: shortAddress(place),
         lat: place.location.latitude,
         lng: place.location.longitude,
       }))
@@ -213,6 +217,15 @@ export class GoogleGeoProvider implements GeoProvider {
     )
     return result
   }
+}
+
+/**
+ * "130 Providence Hwy, East Walpole": street and town, which is all anyone
+ * needs to find it. Falls back to the full address without the country.
+ */
+function shortAddress(place: { shortFormattedAddress?: string; formattedAddress?: string }) {
+  if (place.shortFormattedAddress) return place.shortFormattedAddress
+  return (place.formattedAddress ?? '').replace(/,\s*(USA|United States)$/, '')
 }
 
 /**
