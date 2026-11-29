@@ -33,7 +33,7 @@ test.group('searchArea', () => {
 })
 
 test.group('rankVenues', () => {
-  test("keeps three, the shortest longest trip first, each with everyone's minutes", async ({
+  test("keeps every reachable place, the shortest longest trip first, each with everyone's minutes", async ({
     assert,
   }) => {
     const meetup = new Meetup()
@@ -46,7 +46,7 @@ test.group('rankVenues', () => {
 
     const ranked = await rankVenues(meetup, people)
 
-    assert.lengthOf(ranked, 3)
+    assert.lengthOf(ranked, 10)
     const longest = ranked.map((r) => Math.max(...Object.values(r.minutes)))
     assert.deepEqual(
       longest,

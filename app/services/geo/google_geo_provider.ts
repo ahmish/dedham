@@ -6,6 +6,7 @@ import type {
   TravelMode,
   TripOrigin,
   Venue,
+  VenueDetails,
   VenueKind,
 } from '#services/geo/types'
 import { GeoUnavailableError } from '#services/geo/types'
@@ -30,8 +31,51 @@ const ROUTE_MODES: Record<TravelMode, string> = {
   cycling: 'BICYCLE',
 }
 
-/** Leave this long before the meetup when asking about traffic. */
-const DRIVE_LEAD_MS = 30 * 60 * 1000
+/**
+ * Every Google call stays on its Essentials tier except this search: no
+ * Essentials search returns place names, so Nearby Search Pro is the one
+ * agreed exception. Google bills it at the tier of the costliest field
+ * asked for, so it asks only for Pro fields. Fields in a higher tier (Enterprise: rating,
+ * userRatingCount, priceLevel, websiteUri, regularOpeningHours, phone
+ * numbers; Enterprise + Atmosphere: reviews, serves*, editorialSummary...)
+ * are left out on purpose: adding one is a cost decision to confirm first,
+ * and tests/unit/geo.spec.ts fails if one slips in.
+ *
+ * venueDetails below still reads rating, price and hours, so turning one
+ * on is a matter of adding it here once it has been agreed.
+ */
+export const VENUE_FIELDS = [
+  'places.id',
+  'places.displayName',
+  'places.shortFormattedAddress',
+  'places.formattedAddress',
+  'places.location',
+  'places.businessStatus',
+  'places.primaryTypeDisplayName',
+  'places.googleMapsUri',
+]
+
+const PRICE_LEVELS: Record<string, number> = {
+  PRICE_LEVEL_FREE: 0,
+  PRICE_LEVEL_INEXPENSIVE: 1,
+  PRICE_LEVEL_MODERATE: 2,
+  PRICE_LEVEL_EXPENSIVE: 3,
+  PRICE_LEVEL_VERY_EXPENSIVE: 4,
+}
+
+/** Google's place, in our shape; anything Google leaves out stays out. */
+export function venueDetails(place: any): VenueDetails {
+  const details: VenueDetails = {}
+  if (place.primaryTypeDisplayName?.text) details.kind = place.primaryTypeDisplayName.text
+  if (typeof place.rating === 'number') details.rating = place.rating
+  if (typeof place.userRatingCount === 'number') details.ratingCount = place.userRatingCount
+  if (place.priceLevel in PRICE_LEVELS) details.priceLevel = PRICE_LEVELS[place.priceLevel]
+  if (place.googleMapsUri) details.mapsUrl = place.googleMapsUri
+  if (place.websiteUri) details.website = place.websiteUri
+  const hours = place.regularOpeningHours?.weekdayDescriptions
+  if (Array.isArray(hours) && hours.length > 0) details.hours = hours
+  return details
+}
 
 const waypoint = (point: LatLng) => ({
   waypoint: { location: { latLng: { latitude: point.lat, longitude: point.lng } } },
@@ -107,6 +151,8 @@ export class GoogleGeoProvider implements GeoProvider {
 
   async resolvePlace(placeId: string, sessionToken: string): Promise<ResolvedPlace | null> {
     const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(sessionToken)}`
+    // Essentials fields only: a Pro field here (displayName, say) would
+    // bill the whole autocomplete session at a much higher rate.
     const place = await this.json(url, {
       headers: { 'X-Goog-FieldMask': 'location,addressComponents' },
     })
@@ -149,8 +195,7 @@ export class GoogleGeoProvider implements GeoProvider {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Goog-FieldMask':
-          'places.id,places.displayName,places.shortFormattedAddress,places.formattedAddress,places.location,places.businessStatus',
+        'X-Goog-FieldMask': VENUE_FIELDS.join(','),
       },
       body: JSON.stringify({
         includedPrimaryTypes: VENUE_TYPES[kind],
@@ -173,6 +218,7 @@ export class GoogleGeoProvider implements GeoProvider {
         address: shortAddress(place),
         lat: place.location.latitude,
         lng: place.location.longitude,
+        details: venueDetails(place),
       }))
   }
 
@@ -229,17 +275,15 @@ function shortAddress(place: { shortFormattedAddress?: string; formattedAddress?
 }
 
 /**
- * Traffic for driving and timetables for transit, only for a meetup in the
- * future (the Routes API refuses departure times in the past).
+ * Timetables for transit, only for a meetup in the future (the Routes API
+ * refuses times in the past). Driving times ignore traffic on purpose:
+ * asking for traffic (routingPreference TRAFFIC_AWARE) bills the matrix as
+ * Compute Route Matrix Pro instead of Essentials, a cost decision to
+ * confirm first.
  */
 function timing(mode: TravelMode, arriveBy?: Date) {
-  if (!arriveBy) return {}
-  if (mode === 'transit' && arriveBy.getTime() > Date.now()) {
+  if (mode === 'transit' && arriveBy && arriveBy.getTime() > Date.now()) {
     return { arrivalTime: arriveBy.toISOString() }
-  }
-  const leave = new Date(arriveBy.getTime() - DRIVE_LEAD_MS)
-  if (mode === 'driving' && leave.getTime() > Date.now()) {
-    return { routingPreference: 'TRAFFIC_AWARE', departureTime: leave.toISOString() }
   }
   return {}
 }

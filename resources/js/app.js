@@ -187,6 +187,10 @@ async function swapPeople(url, init = {}, { closing = false } = {}) {
   container.innerHTML = await response.text()
   container.removeAttribute('aria-busy')
 
+  const phase = container.querySelector('[data-phase]')?.dataset.phase
+  const label = document.querySelector('[data-phase-label]')
+  if (phase && label) label.textContent = phase
+
   // Rows that were open stay open; a row that just appeared slides open.
   for (const drawer of container.querySelectorAll('.meetup__drawer')) {
     if (openBefore.has(drawer.dataset.row) || reducedMotion()) continue
@@ -217,21 +221,21 @@ document.addEventListener('click', (event) => {
 })
 
 /**
- * Notices when anyone claims a name, responds or says "Not me" on
- * another device, and swaps in the people section as the server now has
- * it. Off while you're editing, and once everyone has responded.
+ * Notices when anything changes on another device (a name claimed, a
+ * starting point, an answer, a new place on offer) and swaps in the
+ * section as the server now has it. Off while you're editing, and once
+ * the meetup is confirmed.
  */
-Alpine.data('meetupWatch', function (statusUrl, presence, active) {
+Alpine.data('meetupWatch', function (statusUrl, fingerprint, active) {
   return {
     timer: null,
     init() {
-      const everyoneIn = presence.split(',').every((p) => p === 'responded')
-      if (!active || everyoneIn) return
+      if (!active) return
       this.timer = setInterval(async () => {
         const response = await fetch(statusUrl, { headers: { accept: 'application/json' } })
         if (!response.ok) return
         const body = await response.json()
-        if (body.presence.join(',') !== presence) {
+        if (body.fingerprint !== fingerprint) {
           clearInterval(this.timer)
           swapPeople(window.location.pathname)
         }

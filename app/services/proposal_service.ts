@@ -26,8 +26,11 @@ const VENUE_KINDS: Record<string, VenueKind> = {
 
 /** Places whose travel times are checked: about 10, as the plan says. */
 const PLACES_CHECKED = 10
-/** The pick and two backups. */
-const PLACES_KEPT = 3
+/**
+ * Every place everyone can reach is kept, fairest first: the pick, and the
+ * places "Something else" chooses from without searching again.
+ */
+const PLACES_KEPT = PLACES_CHECKED
 
 export interface RankedVenue {
   venue: Venue

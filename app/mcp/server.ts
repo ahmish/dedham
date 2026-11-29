@@ -2,16 +2,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { IANAZone } from 'luxon'
 import { z } from 'zod'
-import {
-  INTENTS,
-  createMeetup,
-  findMeetupById,
-  meetupView,
-  pick,
-  reasonFor,
-  startingPointWords,
-  type StartingPoint,
-} from '#services/meetup_service'
+import type Meetup from '#models/meetup'
+import { INTENTS, createMeetup, findMeetupById, type StartingPoint } from '#services/meetup_service'
+import { meetupState } from '#services/meetup_state'
+import { askForSomethingElse, confirm } from '#services/agreement_service'
 import { joinNames } from '#services/meetup_text'
 import { geo } from '#services/geo/index'
 import { GeoUnavailableError } from '#services/geo/types'
@@ -108,7 +102,8 @@ export function buildMcpServer(): McpServer {
         'Use create_meetup whenever they want to meet up, get together, catch up or hang out with someone in person, ' +
         'and especially when they need a time or a fair place that suits everyone. ' +
         'It returns a link they share with the people invited; the service then gathers where everyone is coming from ' +
-        'and proposes a place. Use get_meetup to check on a meetup you created.',
+        'and proposes a place. Use get_meetup to check on a meetup you created, and respond_to_proposal ' +
+        'when the organiser wants to confirm the proposed place or asks for somewhere closer or cheaper.',
     }
   )
 
@@ -167,11 +162,11 @@ export function buildMcpServer(): McpServer {
         invitees: input.invitees.map((invitee) => ({ fullName: invitee.full_name })),
         time: input.time,
       })
-      const view = meetupView(meetup)
+      const state = organiserState(meetup)
       const guests = joinNames(input.invitees.map((invitee) => invitee.full_name.split(' ')[0]))
       return result({
-        ...view,
-        summary: `${view.title} is set up for ${view.time_label}. Share this link with ${guests}: ${view.link_url}`,
+        ...state,
+        summary: `${state.meetup.title} is set up for ${state.meetup.time_label}. Share this link with ${guests}: ${state.meetup.link_url}`,
       })
     }
   )
@@ -181,29 +176,69 @@ export function buildMcpServer(): McpServer {
     {
       title: 'Get a meetup',
       description:
-        "Read a meetup's status: who has responded, who we are waiting on, and, once everyone is in, " +
-        "the proposed place and time with why it was picked and how long the organiser's own trip is.",
+        "Read a meetup as the organiser sees it: who has said where they're coming from, and once everyone " +
+        'has, the proposed place (name, address, kind, rating, price, hours, maps link), the time, why it ' +
+        "was picked, the organiser's own trip, who has accepted, and whether it is confirmed. " +
+        'The summary can be relayed as is.',
       inputSchema: { meetup_id: z.string().max(64) },
       annotations: { readOnlyHint: true },
     },
     async ({ meetup_id: meetupId }) => {
       const meetup = await findMeetupById(meetupId)
       if (!meetup) return failure('not_found', 'No meetup with that id.')
-      const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser') ?? null
-      const view = meetupView(meetup)
-      // The caller is the organiser's assistant, so their own starting point
-      // and trip are theirs to see; nobody else's are.
-      const reason = view.proposal ? reasonFor(meetup, organiser) : null
-      const venue = view.proposal ? pick(meetup) : null
-      return result({
-        ...view,
-        your_starting_point: organiser ? startingPointWords(organiser) : null,
-        your_trip_minutes: venue && organiser ? venue.minutesFor(organiser.id) : null,
-        reason,
-        summary: reason ? `${view.summary} ${reason}` : view.summary,
-      })
+      return result(organiserState(meetup))
+    }
+  )
+
+  server.registerTool(
+    'respond_to_proposal',
+    {
+      title: 'Respond to the proposed place',
+      description:
+        "Answer the proposed place for the organiser: 'confirm' it for everyone now, or ask for something " +
+        "else: 'ask_closer' (a place closer to the organiser) or 'ask_cheaper'. Something else picks from " +
+        'the places already found, keeps it fair for everyone, and asks the guests again. Only use what ' +
+        'the organiser asked for. Returns the meetup as get_meetup does.',
+      inputSchema: {
+        meetup_id: z.string().max(64),
+        response: z.enum(['confirm', 'ask_closer', 'ask_cheaper']),
+      },
+    },
+    async ({ meetup_id: meetupId, response }) => {
+      const meetup = await findMeetupById(meetupId)
+      if (!meetup) return failure('not_found', 'No meetup with that id.')
+      const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser')!
+      const before = organiserState(meetup)
+      if (!before.proposal || before.meetup.phase !== 'proposed') {
+        return failure('no_proposal', `There's no place to answer yet. ${before.summary}`)
+      }
+
+      if (response === 'confirm') {
+        await confirm(meetup)
+        return result(organiserState((await findMeetupById(meetupId))!))
+      }
+      const want = response === 'ask_closer' ? 'closer' : 'cheaper'
+      const next = await askForSomethingElse(meetup, organiser, want)
+      const after = organiserState((await findMeetupById(meetupId))!)
+      if (!next) {
+        return result({
+          ...after,
+          summary: `There's no ${want === 'closer' ? 'closer' : 'cheaper'} place that stays fair for everyone, so ${before.proposal.venue.name} stays. ${after.summary}`,
+        })
+      }
+      return result(after)
     }
   )
 
   return server
+}
+
+/**
+ * The meetup as the organiser sees it: the caller is the organiser's
+ * assistant, so their own starting point and trip are theirs to see, and
+ * nobody else's are.
+ */
+function organiserState(meetup: Meetup) {
+  const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser') ?? null
+  return meetupState(meetup, organiser)
 }

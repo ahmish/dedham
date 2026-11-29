@@ -15,6 +15,28 @@ export type TravelMode = 'driving' | 'transit' | 'walking' | 'cycling'
 /** What sort of place to look for. */
 export type VenueKind = 'cafe' | 'breakfast' | 'restaurant' | 'bar'
 
+/**
+ * What the maps provider says about a place, in our own shape so the page
+ * and the assistant never depend on one provider's field names. Stored as
+ * a snapshot with each proposed place: showing a new detail means adding
+ * it here and to the provider's field list, not a migration. Every field
+ * is optional because providers and places vary.
+ */
+export interface VenueDetails {
+  /** "Coffee shop" */
+  kind?: string
+  /** 1 to 5 */
+  rating?: number
+  ratingCount?: number
+  /** 0 (free) to 4 (very expensive) */
+  priceLevel?: number
+  /** A link that opens the place in the maps app. */
+  mapsUrl?: string
+  website?: string
+  /** "Monday: 7:00 AM – 6:00 PM", one line a day, Monday first. */
+  hours?: string[]
+}
+
 export interface Venue {
   placeId: string
   /** "Common Grounds" */
@@ -23,6 +45,7 @@ export interface Venue {
   address: string
   lat: number
   lng: number
+  details: VenueDetails
 }
 
 export interface TripOrigin {

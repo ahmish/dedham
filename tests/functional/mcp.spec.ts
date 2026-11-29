@@ -37,12 +37,12 @@ test.group('MCP endpoint', (group) => {
     assert.equal(response.status, 405)
   })
 
-  test('offers create_meetup and get_meetup', async ({ assert }) => {
+  test('offers create_meetup, get_meetup and respond_to_proposal', async ({ assert }) => {
     const client = await connect()
     const { tools } = await client.listTools()
     assert.sameMembers(
       tools.map((tool) => tool.name),
-      ['create_meetup', 'get_meetup']
+      ['create_meetup', 'get_meetup', 'respond_to_proposal']
     )
     await client.close()
   })
@@ -81,11 +81,12 @@ test.group('create_meetup', (group) => {
 
     assert.isUndefined(result.isError)
     const meetup = body(result)
-    assert.equal(meetup.title, 'Coffee with Ahmed, Sara and Dev')
-    assert.equal(meetup.status, 'planning')
-    assert.equal(meetup.time_label, 'Tue 1 Dec, between 2pm and 5pm Eastern')
-    assert.match(meetup.link_url, /^http:\/\/localhost:\d+\/m\/[A-Za-z0-9_-]{32}$/)
-    assert.include(meetup.summary, `Share this link with Sara and Dev: ${meetup.link_url}`)
+    assert.equal(meetup.version, 1)
+    assert.equal(meetup.meetup.title, 'Coffee with Ahmed, Sara and Dev')
+    assert.equal(meetup.meetup.phase, 'gathering')
+    assert.equal(meetup.meetup.time_label, 'Tue 1 Dec, between 2pm and 5pm Eastern')
+    assert.match(meetup.meetup.link_url, /^http:\/\/localhost:\d+\/m\/[A-Za-z0-9_-]{32}$/)
+    assert.include(meetup.summary, `Share this link with Sara and Dev: ${meetup.meetup.link_url}`)
     assert.deepEqual(
       meetup.attendees.map((a: { full_name: string; role: string }) => [a.full_name, a.role]),
       [
@@ -96,7 +97,7 @@ test.group('create_meetup', (group) => {
     )
 
     const stored = await Meetup.query()
-      .where('id', meetup.meetup_id)
+      .where('id', meetup.meetup.meetup_id)
       .preload('attendees')
       .firstOrFail()
     assert.lengthOf(stored.attendees, 3)
@@ -123,8 +124,8 @@ test.group('create_meetup', (group) => {
       await client.close()
 
       assert.isUndefined(result.isError)
-      assert.equal(body(result).title, title)
-      const stored = await Meetup.findOrFail(body(result).meetup_id)
+      assert.equal(body(result).meetup.title, title)
+      const stored = await Meetup.findOrFail(body(result).meetup.meetup_id)
       assert.equal(stored.intent, intent ?? 'other')
     })
 
@@ -142,7 +143,7 @@ test.group('create_meetup', (group) => {
     })
     await client.close()
 
-    assert.equal(body(result).title, 'Walk around Fresh Pond')
+    assert.equal(body(result).meetup.title, 'Walk around Fresh Pond')
   })
 
   test('rejects a kind of meetup it does not know', async ({ assert }) => {
@@ -173,7 +174,7 @@ test.group('create_meetup', (group) => {
     })
     await client.close()
 
-    assert.equal(body(result).time_label, 'Tue 1 Dec, 4pm Eastern')
+    assert.equal(body(result).meetup.time_label, 'Tue 1 Dec, 4pm Eastern')
   })
 
   test('rejects {case}')
@@ -232,11 +233,14 @@ test.group('get_meetup', (group) => {
     )
 
     const meetup = body(
-      await client.callTool({ name: 'get_meetup', arguments: { meetup_id: created.meetup_id } })
+      await client.callTool({
+        name: 'get_meetup',
+        arguments: { meetup_id: created.meetup.meetup_id },
+      })
     )
     await client.close()
 
-    assert.equal(meetup.status, 'planning')
+    assert.equal(meetup.meetup.phase, 'gathering')
     assert.deepEqual(meetup.waiting_on, ['Ahmed Abdalla', 'Sara Khan', 'Dev Patel'])
     assert.equal(
       meetup.summary,
@@ -274,12 +278,15 @@ test.group('Organiser starting point', (group) => {
       })
     )
     const meetup = body(
-      await client.callTool({ name: 'get_meetup', arguments: { meetup_id: created.meetup_id } })
+      await client.callTool({
+        name: 'get_meetup',
+        arguments: { meetup_id: created.meetup.meetup_id },
+      })
     )
     await client.close()
 
     assert.deepEqual(meetup.waiting_on, ['Sara Khan', 'Dev Patel'])
-    assert.equal(meetup.your_starting_point, 'North Attleboro, MA')
+    assert.equal(meetup.viewer.starting_point.label, 'North Attleboro, MA')
   })
 
   test('the organiser can start from "Somerville MA"', async ({ assert }) => {
@@ -296,11 +303,14 @@ test.group('Organiser starting point', (group) => {
       })
     )
     const meetup = body(
-      await client.callTool({ name: 'get_meetup', arguments: { meetup_id: created.meetup_id } })
+      await client.callTool({
+        name: 'get_meetup',
+        arguments: { meetup_id: created.meetup.meetup_id },
+      })
     )
     await client.close()
 
-    assert.equal(meetup.your_starting_point, 'Somerville, MA')
+    assert.equal(meetup.viewer.starting_point.label, 'Somerville, MA')
   })
 
   test('a travel mode is not taken for now (every trip is by car), and nothing is created', async ({

@@ -593,22 +593,18 @@ test.group('Waiting for everyone', (group) => {
     await respond('Sara Khan', 'fake-kendall-square')
 
     let status = await client.get(`/m/${meetup.linkToken}/status`)
-    assert.deepEqual(status.body(), {
-      waiting_on: ['Dev Patel'],
-      everyone_in: false,
-      presence: ['responded', 'responded', 'open'],
-    })
+    assert.deepEqual(status.body().waiting_on, ['Dev Patel'])
+    assert.isFalse(status.body().everyone_in)
+    assert.equal(status.body().phase, 'gathering')
     const halfway = await client.get(`/m/${meetup.linkToken}`)
     halfway.assertTextIncludes('Waiting for Dev.')
 
     await respond('Dev Patel', 'fake-providence')
 
     status = await client.get(`/m/${meetup.linkToken}/status`)
-    assert.deepEqual(status.body(), {
-      waiting_on: [],
-      everyone_in: true,
-      presence: ['responded', 'responded', 'responded'],
-    })
+    assert.deepEqual(status.body().waiting_on, [])
+    assert.isTrue(status.body().everyone_in)
+    assert.equal(status.body().phase, 'proposed')
     const done = await client.get(`/m/${meetup.linkToken}`)
     done.assertTextIncludes('Proposed place')
   })

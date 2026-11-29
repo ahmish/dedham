@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import env from '#start/env'
 import Attendee from '#models/attendee'
-import type Meetup from '#models/meetup'
+import Meetup from '#models/meetup'
 import VenueCandidate from '#models/venue_candidate'
 import { createMeetup } from '#services/meetup_service'
 import { FakeGeoProvider } from '#services/geo/fake_geo_provider'
@@ -65,6 +65,20 @@ async function pageAs(client: Http, meetup: Meetup, fullName?: string) {
   return request
 }
 
+/** The page's text with HTML entities turned back into characters. */
+const textOf = (response: { text(): string }) =>
+  response
+    .text()
+    .replaceAll('&#39;', "'")
+    .replaceAll('&#x27;', "'")
+    .replaceAll('&amp;', '&')
+    .replaceAll('&quot;', '"')
+
+async function countCandidates(meetup: Meetup) {
+  const found = await candidates(meetup)
+  return found.length
+}
+
 const candidates = (meetup: Meetup) =>
   VenueCandidate.query().where('meetup_id', meetup.id).orderBy('rank')
 
@@ -81,7 +95,7 @@ test.group('Proposing a place', (group) => {
     assert.notInclude(page.text(), 'Proposed place')
   })
 
-  test('the last starting point brings the pick and two backups, fairest first', async ({
+  test('the last starting point keeps every reachable place found, fairest first', async ({
     client,
     assert,
   }) => {
@@ -90,14 +104,22 @@ test.group('Proposing a place', (group) => {
     await respond(client, meetup, 'Dev Patel', 'fake-providence')
 
     const saved = await candidates(meetup)
+    // Up to 10: the pick and the places "Something else" chooses from.
+    assert.isAbove(saved.length, 2)
+    assert.isAtMost(saved.length, 10)
     assert.deepEqual(
       saved.map((c) => c.rank),
-      [1, 2, 3]
+      saved.map((_, i) => i + 1)
     )
-    const longest = (c: VenueCandidate) =>
-      Math.max(...Object.values(c.travelMinutes as Record<string, number>))
-    assert.isAtMost(longest(saved[0]), longest(saved[1]))
-    assert.isAtMost(longest(saved[1]), longest(saved[2]))
+    const longest = saved.map((c) => c.longestMinutes())
+    assert.deepEqual(
+      longest,
+      [...longest].sort((a, b) => a - b)
+    )
+    // The pick is selected, with the provider's details kept.
+    const fresh = await Meetup.findOrFail(meetup.id)
+    assert.equal(fresh.selectedCandidateId, saved[0].id)
+    assert.equal(saved[0].venueDetails().kind, 'Café')
     assert.sameMembers(
       Object.keys(saved[0].travelMinutes),
       meetup.attendees.map((a) => a.id)
@@ -157,7 +179,7 @@ test.group('Proposing a place', (group) => {
     await respond(client, meetup, 'Dev Patel', 'fake-worcester')
 
     const after = await candidates(meetup)
-    assert.lengthOf(after, 3)
+    assert.isAbove(after.length, 2)
     assert.notDeepEqual(
       after.map((c) => c.placeId),
       before.map((c) => c.placeId)
@@ -206,13 +228,13 @@ test.group('Proposing a place | when the maps provider fails', (group) => {
     assert.equal(dev.originLabel, 'Providence, RI')
     assert.lengthOf(await candidates(meetup), 0)
     const page = await pageAs(client, meetup)
-    page.assertTextIncludes("the maps service didn't answer")
+    assert.include(textOf(page), "the maps service didn't answer")
     page.assertTextIncludes('Try again')
 
     FakeGeoProvider.prototype.searchVenues = realSearch
     await client.post(`/m/${meetup.linkToken}/propose`).withCsrfToken().redirects(0)
 
-    assert.lengthOf(await candidates(meetup), 3)
+    assert.isAbove(await countCandidates(meetup), 2)
     const page2 = await pageAs(client, meetup)
     page2.assertTextIncludes('Proposed place')
   })
@@ -250,7 +272,7 @@ test.group('Proposing a place | when there is no place to propose', (group) => {
 
     assert.lengthOf(await candidates(meetup), 0)
     const page = await pageAs(client, meetup, 'Sara Khan')
-    page.assertTextIncludes("there's no café near the middle of the group")
+    assert.include(textOf(page), "there's no café near the middle of the group")
     page.assertTextIncludes('start from somewhere closer')
     page.assertTextIncludes("Change where you're coming from")
     assert.notInclude(page.text(), 'Try again')
@@ -264,7 +286,7 @@ test.group('Proposing a place | when there is no place to propose', (group) => {
 
     await respond(client, meetup, 'Sara Khan', 'fake-somerville')
 
-    assert.lengthOf(await candidates(meetup), 3)
+    assert.isAbove(await countCandidates(meetup), 2)
     const page = await pageAs(client, meetup, 'Sara Khan')
     page.assertTextIncludes('Proposed place')
     assert.notInclude(page.text(), 'near the middle of the group')
@@ -274,8 +296,8 @@ test.group('Proposing a place | when there is no place to propose', (group) => {
     const meetup = await nothingNearby(client)
     const body = await getMeetup(meetup)
     assert.isNull(body.proposal)
-    assert.equal(body.proposal_problem, 'none_found')
-    assert.include(body.summary, "there's no café near the middle of the group")
+    assert.equal(body.problem.code, 'none_found')
+    assert.include(body.summary, "There's no café near the middle of the group")
     assert.include(body.summary, 'start from somewhere closer')
   })
 })
@@ -307,12 +329,13 @@ test.group("Proposing a place | the organiser's assistant", (group) => {
     const body = await getMeetup(meetup)
 
     const ahmedMinutes = venue.minutesFor(person(meetup, 'Ahmed Abdalla').id)!
-    assert.deepEqual(body.proposal, {
-      venue_name: venue.name,
-      address: venue.address,
-      time_label: 'Tue 1 Dec, 2pm Eastern',
-    })
-    assert.equal(body.your_trip_minutes, ahmedMinutes)
+    assert.equal(body.meetup.phase, 'proposed')
+    assert.equal(body.proposal.venue.name, venue.name)
+    assert.equal(body.proposal.venue.address, venue.address)
+    assert.equal(body.proposal.venue.kind, 'Café')
+    assert.equal(body.proposal.time_label, 'Tue 1 Dec, 2pm Eastern')
+    assert.equal(body.proposal.your_trip_minutes, Math.max(5, Math.round(ahmedMinutes / 5) * 5))
+    assert.deepEqual(body.proposal.awaiting, ['Sara', 'Dev'])
     assert.include(body.summary, `Everyone's in. Proposed: ${venue.name}`)
     assert.include(body.summary, 'min for you by car')
     // Nobody else's trip goes to the assistant.

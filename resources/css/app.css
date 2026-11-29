@@ -1209,6 +1209,72 @@ input {
   margin: 8px 0 0;
   color: var(--ok);
 }
+.meetup__venue-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+.meetup__venue-hours {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.meetup__venue-links {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 0;
+}
+.meetup__venue-links a {
+  color: var(--ink);
+}
+.meetup__proposal--confirmed {
+  border-color: var(--ok);
+}
+.meetup__proposal--confirmed > .tag {
+  color: var(--ok);
+}
+.meetup__awaiting {
+  margin: 12px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+/* Your answer to the place on offer. */
+.meetup__answers {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.meetup__answered {
+  margin: 0;
+  color: var(--ok);
+}
+.meetup__something-else {
+  display: grid;
+  gap: 6px;
+}
+.meetup__choices-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 8px;
+}
+.meetup__decline {
+  justify-self: center;
+}
+.meetup__notice {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: var(--paper);
+  color: var(--ink);
+}
+.meetup__state[data-state='accepted'] {
+  color: var(--ok);
+}
 
 /*
  * Your row on the meetup page opens and closes like an accordion

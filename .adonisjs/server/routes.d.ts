@@ -16,6 +16,10 @@ export type ScannedRoutes = {
     'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.respond': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.something_else': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.confirm': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   GET: {
     'home': { paramsTuple?: []; params?: {} }
@@ -25,6 +29,7 @@ export type ScannedRoutes = {
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   HEAD: {
     'home': { paramsTuple?: []; params?: {} }
@@ -34,6 +39,7 @@ export type ScannedRoutes = {
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.status': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.state': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   OPTIONS: {
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }
@@ -45,6 +51,9 @@ export type ScannedRoutes = {
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.propose': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.respond': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.something_else': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'meetups.confirm': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
   }
   PUT: {
     'mcp': { paramsTuple: [ParamValue]; params: {'secret': ParamValue} }

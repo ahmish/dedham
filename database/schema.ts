@@ -8,7 +8,7 @@ import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
 
 export class AttendeeSchema extends BaseModel {
-  static $columns = ['claimToken', 'createdAt', 'fullName', 'id', 'meetupId', 'originLabel', 'originLat', 'originLng', 'position', 'respondedAt', 'role', 'state', 'travelMode', 'updatedAt'] as const
+  static $columns = ['claimToken', 'createdAt', 'fullName', 'id', 'meetupId', 'originLabel', 'originLat', 'originLng', 'position', 'respondedAt', 'response', 'role', 'state', 'travelMode', 'updatedAt'] as const
   $columns = AttendeeSchema.$columns
   @column()
   declare claimToken: string | null
@@ -31,6 +31,8 @@ export class AttendeeSchema extends BaseModel {
   @column.dateTime()
   declare respondedAt: DateTime | null
   @column()
+  declare response: string | null
+  @column()
   declare role: string
   @column()
   declare state: string
@@ -41,7 +43,7 @@ export class AttendeeSchema extends BaseModel {
 }
 
 export class MeetupSchema extends BaseModel {
-  static $columns = ['createdAt', 'id', 'intent', 'linkToken', 'proposalProblem', 'startAt', 'status', 'timezone', 'title', 'updatedAt', 'windowEnd', 'windowStart'] as const
+  static $columns = ['createdAt', 'id', 'intent', 'linkToken', 'proposalProblem', 'selectedCandidateId', 'startAt', 'status', 'timezone', 'title', 'updatedAt', 'windowEnd', 'windowStart'] as const
   $columns = MeetupSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -53,6 +55,8 @@ export class MeetupSchema extends BaseModel {
   declare linkToken: string
   @column()
   declare proposalProblem: string | null
+  @column()
+  declare selectedCandidateId: string | null
   @column.dateTime()
   declare startAt: DateTime | null
   @column()
@@ -70,12 +74,14 @@ export class MeetupSchema extends BaseModel {
 }
 
 export class VenueCandidateSchema extends BaseModel {
-  static $columns = ['address', 'createdAt', 'id', 'lat', 'lng', 'meetupId', 'name', 'placeId', 'rank', 'travelMinutes', 'updatedAt'] as const
+  static $columns = ['address', 'createdAt', 'details', 'id', 'lat', 'lng', 'meetupId', 'name', 'placeId', 'rank', 'travelMinutes', 'updatedAt'] as const
   $columns = VenueCandidateSchema.$columns
   @column()
   declare address: string
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
+  @column()
+  declare details: any
   @column({ isPrimary: true })
   declare id: string
   @column()

@@ -1,0 +1,107 @@
+{{--
+  The place on offer, from view.proposal: what it is, when, why, and
+  (for someone who has picked their name) their answer. Every detail is
+  optional because providers and places vary; a map can go in the
+  marked spot, from view.proposal.venue.location and, for the viewer
+  only, view.viewer.starting_point.location.
+--}}
+@let(proposal = view.proposal)
+@let(venue = proposal.venue)
+<section class="meetup__proposal meetup__proposal--{{ view.meetup.phase }}" aria-labelledby="proposal-heading">
+  <h2 id="proposal-heading" class="tag">
+    {{ view.meetup.phase === 'confirmed' ? 'Confirmed' : 'Proposed place' }}
+  </h2>
+
+  <p class="meetup__venue">{{ venue.name }}</p>
+  @if(venue.kind || venue.rating || venue.price_label)
+    <p class="meetup__venue-facts">
+      @if(venue.kind)
+        <span>{{ venue.kind }}</span>
+      @end
+      @if(venue.rating)
+        <span aria-label="Rated {{ venue.rating }} out of 5{{ venue.rating_count ? ' by ' + venue.rating_count + ' people' : '' }}">★ {{ venue.rating }}{{ venue.rating_count ? ' (' + venue.rating_count + ')' : '' }}</span>
+      @end
+      @if(venue.price_label)
+        <span aria-label="Price level {{ venue.price_level }} of 4">{{ venue.price_label }}</span>
+      @end
+    </p>
+  @end
+  <p class="meetup__venue-address">{{ venue.address }}</p>
+  <p class="meetup__venue-time">{{ proposal.time_label }}</p>
+  @if(proposal.hours_that_day)
+    <p class="meetup__venue-hours">Open {{ proposal.hours_that_day.split(': ').slice(1).join(': ') }} that day</p>
+  @end
+  <p class="meetup__reason">{{ proposal.reason }}</p>
+
+  {{-- Map: venue.location here, plus the viewer's own starting point. --}}
+
+  @if(venue.maps_url || venue.website)
+    <p class="meetup__venue-links">
+      @if(venue.maps_url)
+        <a href="{{ venue.maps_url }}" target="_blank" rel="noopener">Open in Maps</a>
+      @end
+      @if(venue.website)
+        <a href="{{ venue.website }}" target="_blank" rel="noopener">Website</a>
+      @end
+    </p>
+  @end
+
+  @if(view.meetup.phase === 'proposed')
+    <p class="meetup__awaiting">
+      @if(proposal.awaiting.length)
+        Waiting for {{ proposal.awaiting.length === 1 ? proposal.awaiting[0] : proposal.awaiting.slice(0, -1).join(', ') + ' and ' + proposal.awaiting.at(-1) }} to answer.
+      @else
+        Everyone has answered.
+      @end
+    </p>
+  @end
+
+  @if(view.actions.includes('accept') || view.actions.includes('decline') || view.actions.includes('ask_closer') || view.actions.includes('ask_cheaper') || view.actions.includes('confirm'))
+    <div class="meetup__answers">
+      @if(view.viewer && view.viewer.response === 'accepted' && view.viewer.role === 'guest')
+        <p class="meetup__answered">You said it works for you.</p>
+      @elseif(view.viewer && view.viewer.response === 'declined')
+        <p class="meetup__answered">You said you can't make it.</p>
+      @end
+
+      @if(view.actions.includes('accept'))
+        @form({ route: 'meetups.respond', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+          <input type="hidden" name="response" value="accepted" />
+          <button type="submit" class="btn btn--primary btn--block">Works for me</button>
+        @end
+      @end
+      @if(view.actions.includes('confirm'))
+        @form({ route: 'meetups.confirm', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+          <button type="submit" class="btn btn--primary btn--block">Confirm for everyone</button>
+        @end
+      @end
+
+      @if(view.actions.includes('ask_closer') || view.actions.includes('ask_cheaper'))
+        <div class="meetup__something-else">
+          <span class="tag">Something else</span>
+          <div class="meetup__choices-row">
+            @if(view.actions.includes('ask_closer'))
+              @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                <input type="hidden" name="want" value="closer" />
+                <button type="submit" class="btn btn--secondary btn--block">Closer to me</button>
+              @end
+            @end
+            @if(view.actions.includes('ask_cheaper'))
+              @form({ route: 'meetups.something_else', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                <input type="hidden" name="want" value="cheaper" />
+                <button type="submit" class="btn btn--secondary btn--block">Cheaper</button>
+              @end
+            @end
+          </div>
+        </div>
+      @end
+
+      @if(view.actions.includes('decline'))
+        @form({ route: 'meetups.respond', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__decline' })
+          <input type="hidden" name="response" value="declined" />
+          <button type="submit" class="meetup__link meetup__link--first">I can't make it</button>
+        @end
+      @end
+    </div>
+  @end
+</section>

@@ -1,27 +1,28 @@
 {{--
-  "Who's coming" and the waiting line: the part of the meetup page that
-  changes as people respond. Rendered inside the full page, and on its
+  The part of the meetup page that changes as people respond, rendered
+  from the viewer's meetup state (app/services/meetup_state.ts: the same
+  JSON as GET /m/<token>/state). Rendered inside the full page, and on its
   own when the page swaps it in place (requests with X-Fragment: people).
-  One list does everything: tap your name (no verification in the
-  prototype), then your row opens like an accordion to ask where you're
-  coming from. Your starting point appears only in your own row.
-  Once everyone is in, the proposed place leads the section, with only
-  your own trip time.
+
+  Order: the place on offer (once everyone is in), then "Who's coming".
+  Tap your name (no verification in the prototype), then your row opens to
+  ask where you're coming from. Your starting point and trip appear only to
+  you. Buttons appear only for actions the state allows.
 --}}
-      @if(meetup.proposal)
-        <section class="meetup__proposal" aria-labelledby="proposal-heading">
-          <h2 id="proposal-heading" class="tag">Proposed place</h2>
-          <p class="meetup__venue">{{ meetup.proposal.venue_name }}</p>
-          <p class="meetup__venue-address">{{ meetup.proposal.address }}</p>
-          <p class="meetup__venue-time">{{ meetup.proposal.time_label }}</p>
-          <p class="meetup__reason">{{ proposalReason }}</p>
-        </section>
+      {{-- Keeps the status at the top of the page in step when this section is swapped in. --}}
+      <span hidden data-phase="{{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'proposed' ? 'Place proposed' : 'Planning') }}"></span>
+      @if(notice)
+        <p class="meetup__notice" role="status">{{ notice }}</p>
+      @end
+
+      @if(view.proposal)
+        @include('partials/meetup_proposal')
       @end
 
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
-        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ meetup.attendees.map((a) => a.presence).join(',') }}', {{ !editing }})"
+        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ fingerprint }}', {{ !editing && view.meetup.phase !== 'confirmed' }})"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
         @if(claimError)
@@ -29,11 +30,10 @@
         @end
 
         <ul class="meetup__list">
-          @each(person in meetup.attendees)
-            @let(isMe = me && person.attendee_id === me.id)
-            <li class="meetup__person {{ isMe ? 'meetup__person--me' : '' }}">
+          @each(person in view.attendees)
+            <li class="meetup__person {{ person.is_viewer ? 'meetup__person--me' : '' }}">
               <div class="meetup__row">
-                @if(!me && person.presence === 'open')
+                @if(view.actions.includes('claim') && person.presence === 'open')
                   @form({ route: 'meetups.claim', routeParams: { token }, method: 'POST', class: 'meetup__claim', 'data-swap': 'open' })
                     <input type="hidden" name="attendee_id" value="{{ person.attendee_id }}" />
                     <button type="submit" class="meetup__claim-button" aria-label="I'm {{ person.full_name }}">
@@ -49,33 +49,43 @@
                 @else
                   <span class="meetup__name">
                     {{ person.full_name }}
-                    @if(isMe)
+                    @if(person.is_viewer)
                       <span class="meetup__role">you</span>
                     @elseif(person.role === 'organiser')
                       <span class="meetup__role">organiser</span>
                     @end
                   </span>
-                  <span class="meetup__state" data-state="{{ person.presence }}">
-                    {{ person.presence === 'responded' ? 'Ready' : (person.presence === 'claimed' && !isMe ? 'Responding…' : "Hasn't responded yet") }}
-                  </span>
+                  @if(view.meetup.phase === 'gathering')
+                    <span class="meetup__state" data-state="{{ person.presence }}">
+                      {{ person.presence === 'responded' ? 'Ready' : (person.presence === 'claimed' && !person.is_viewer ? 'Responding…' : "Hasn't responded yet") }}
+                    </span>
+                  @else
+                    <span class="meetup__state" data-state="{{ person.response ?? 'awaiting' }}">
+                      {{ person.response === 'accepted' ? (person.is_viewer ? 'Works for you' : 'Works for them') : (person.response === 'declined' ? "Can't make it" : 'Not answered yet') }}
+                    </span>
+                  @end
                 @end
               </div>
 
-              @if(isMe)
+              @if(person.is_viewer)
                 <div class="meetup__drawer is-open" data-row="{{ person.attendee_id }}">
                   <div class="meetup__drawer-inner">
                     @if(editing)
                       <div class="meetup__mine meetup__mine--editing">
                         <h3 class="meetup__panel-title">Where are you coming from?</h3>
                         @include('partials/starting_point_form')
-                        @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me', 'data-swap': 'close' })
-                          <button type="submit" class="meetup__link">Not {{ me.firstName }}?</button>
+                        @if(view.actions.includes('forget'))
+                          @form({ route: 'meetups.forget', routeParams: { token }, method: 'POST', class: 'meetup__not-me', 'data-swap': 'close' })
+                            <button type="submit" class="meetup__link">Not {{ me.firstName }}?</button>
+                          @end
                         @end
                       </div>
-                    @else
+                    @elseif(view.viewer.starting_point)
                       <p class="meetup__mine">
-                        Coming from <strong>{{ me.startingPoint }}</strong>.
-                        <a class="meetup__link" href="{{ route('meetups.show', { token }) }}?change=1" data-swap="open">Change</a>
+                        Coming from <strong>{{ view.viewer.starting_point.label }}</strong>.
+                        @if(view.actions.includes('change_starting_point'))
+                          <a class="meetup__link" href="{{ route('meetups.show', { token }) }}?change=1" data-swap="open">Change</a>
+                        @end
                       </p>
                     @end
                   </div>
@@ -86,29 +96,22 @@
         </ul>
       </section>
 
-      @if(meetup.proposal_problem === 'none_found')
+      @if(view.problem)
         <div class="pc-para meetup__problem" role="status">
-          <p>
-            <strong>Everyone's in, but there's no {{ meetup.venue_word }} near the middle of the group that everyone can reach by car.</strong>
-          </p>
-          <p>
-            If someone can start from somewhere closer, they can change it in their row. We'll look again as soon as they save.
-          </p>
-          @if(me && !editing)
+          <p><strong>Everyone's in, but {{ view.problem.message.charAt(0).toLowerCase() + view.problem.message.slice(1) }}</strong></p>
+          <p>{{ view.problem.next_step }}</p>
+          @if(view.problem.code === 'none_found' && view.actions.includes('change_starting_point') && !editing)
             <p>
               <a class="meetup__link meetup__link--first" href="{{ route('meetups.show', { token }) }}?change=1" data-swap="open">Change where you're coming from</a>
             </p>
           @end
-        </div>
-      @elseif(meetup.proposal_problem === 'unavailable')
-        <div class="pc-para meetup__problem" role="status">
-          <p><strong>Everyone's in, but the maps service didn't answer, so we couldn't look for a place.</strong></p>
-          <p>It's usually brief. Try again in a minute.</p>
-          @form({ route: 'meetups.propose', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
-            <button type="submit" class="meetup__link meetup__link--first">Try again</button>
+          @if(view.problem.code === 'unavailable')
+            @form({ route: 'meetups.propose', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+              <button type="submit" class="meetup__link meetup__link--first">Try again</button>
+            @end
           @end
         </div>
-      @elseif(!meetup.everyone_in)
+      @elseif(!view.everyone_in)
         <p class="pc-para">
           Waiting for {{ waitingText }}. Once everyone has said where they're coming from, a fair place to meet appears here.
         </p>

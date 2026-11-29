@@ -6,6 +6,7 @@ import type {
   TravelMode,
   TripOrigin,
   Venue,
+  VenueDetails,
   VenueKind,
 } from '#services/geo/types'
 import { kmBetween } from '#services/geo/distance'
@@ -135,6 +136,33 @@ const VENUE_NAMES: Record<VenueKind, string[]> = {
   ],
 }
 
+const KIND_WORDS: Record<VenueKind, string> = {
+  cafe: 'Café',
+  breakfast: 'Breakfast restaurant',
+  restaurant: 'Restaurant',
+  bar: 'Bar',
+}
+
+/**
+ * Made-up but believable details: ratings 3.8 to 4.8, prices from $ to
+ * $$$, a maps link to the point, and everyday hours. The ith venue always
+ * gets the same ones.
+ */
+function fakeDetails(kind: VenueKind, i: number, lat: number, lng: number): VenueDetails {
+  const opens = kind === 'bar' ? '4:00 PM' : '7:00 AM'
+  const closes = kind === 'bar' ? '12:00 AM' : '6:00 PM'
+  return {
+    kind: KIND_WORDS[kind],
+    rating: Math.round((3.8 + ((i * 7) % 11) / 10) * 10) / 10,
+    ratingCount: 40 + ((i * 53) % 900),
+    priceLevel: 1 + (i % 3),
+    mapsUrl: `https://www.google.com/maps/search/?api=1&query=${lat.toFixed(5)},${lng.toFixed(5)}`,
+    hours: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map(
+      (day) => `${day}: ${opens} – ${closes}`
+    ),
+  }
+}
+
 /** Speed and fixed overhead (parking, waiting, walking to the stop) per mode. */
 const TRIP: Record<TravelMode, { kmh: number; overheadMin: number }> = {
   driving: { kmh: 80, overheadMin: 5 },
@@ -194,6 +222,7 @@ export class FakeGeoProvider implements GeoProvider {
           address: `${10 + i * 7} Main St, ${await this.labelFor(lat, lng)}`,
           lat,
           lng,
+          details: fakeDetails(kind, i, lat, lng),
         }
       })
     )

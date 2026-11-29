@@ -1,0 +1,309 @@
+import type Attendee from '#models/attendee'
+import type Meetup from '#models/meetup'
+import type VenueCandidate from '#models/venue_candidate'
+import {
+  alternativeFor,
+  isOpenForAnswers,
+  selectedVenue,
+  type Response,
+} from '#services/agreement_service'
+import {
+  firstName,
+  isClaimable,
+  linkUrl,
+  presenceOf,
+  startingPointWords,
+  type Presence,
+} from '#services/meetup_service'
+import {
+  joinNames,
+  priceLabel,
+  proposalReason,
+  roughMinutes,
+  timeLabel,
+  venueWord,
+} from '#services/meetup_text'
+import { proposedTime } from '#services/proposal_service'
+
+/**
+ * The meetup as one person may see it: the only shape the page, the
+ * GET /m/<token>/state endpoint and the organiser's assistant read. It is
+ * built here and nowhere else, so what each viewer may see (their own
+ * starting point and trip, nobody else's) is decided in one place, and
+ * the page can show more, or lay it out differently, without touching
+ * the models.
+ *
+ * Bump STATE_VERSION when a field changes meaning or goes away; adding a
+ * field doesn't need a bump.
+ */
+export const STATE_VERSION = 1
+
+/** What the viewer can do next; the page shows exactly these. */
+export type Action =
+  | 'claim'
+  | 'set_starting_point'
+  | 'change_starting_point'
+  | 'forget'
+  | 'retry_proposal'
+  | 'accept'
+  | 'decline'
+  | 'ask_closer'
+  | 'ask_cheaper'
+  | 'confirm'
+
+/** Where the meetup is: gathering starting points, a place proposed, or confirmed. */
+export type Phase = 'gathering' | 'proposed' | 'confirmed'
+
+export interface LatLngJson {
+  lat: number
+  lng: number
+}
+
+export interface VenueJson {
+  candidate_id: string
+  place_id: string
+  name: string
+  /** Street and town. */
+  address: string
+  location: LatLngJson
+  /** "Coffee shop" */
+  kind: string | null
+  rating: number | null
+  rating_count: number | null
+  /** 0 (free) to 4 */
+  price_level: number | null
+  /** "$$" */
+  price_label: string | null
+  maps_url: string | null
+  website: string | null
+  /** One line a day, Monday first. */
+  hours: string[]
+}
+
+export interface MeetupState {
+  version: typeof STATE_VERSION
+  meetup: {
+    meetup_id: string
+    title: string
+    intent: string
+    phase: Phase
+    /** "Tue 1 Dec, between 2pm and 5pm Eastern" */
+    time_label: string
+    timezone: string
+    link_url: string
+    /** "café", "restaurant", "bar": what is looked for. */
+    venue_word: string
+  }
+  /** Who is looking, once they have picked their name (the organiser, for the assistant). */
+  viewer: {
+    attendee_id: string
+    first_name: string
+    role: string
+    /** Their own starting point: never anyone else's. */
+    starting_point: { label: string; location: LatLngJson } | null
+    response: Response | null
+  } | null
+  attendees: {
+    attendee_id: string
+    full_name: string
+    first_name: string
+    role: string
+    presence: Presence
+    /** Their answer to the place on offer; the organiser counts as accepting (Decision 1). */
+    response: Response | null
+    is_viewer: boolean
+  }[]
+  /** Full names of those yet to say where they're coming from. */
+  waiting_on: string[]
+  everyone_in: boolean
+  /** The place on offer, once everyone is in and one was found. */
+  proposal: {
+    venue: VenueJson
+    /** "Tue 1 Dec, 2pm Eastern" */
+    time_label: string
+    starts_at: string | null
+    /** The viewer's own trip, rounded to 5 minutes; null for someone who hasn't picked a name. */
+    your_trip_minutes: number | null
+    /** "About 25 min for you by car, a similar trip for everyone." */
+    reason: string
+    /** Whether this is the fairest place found, or one picked after someone asked for something else. */
+    is_fairest: boolean
+    /** The venue's hours on the day of the meetup: "Tuesday: 7:00 AM – 6:00 PM". */
+    hours_that_day: string | null
+    /** First names of guests who haven't answered yet. */
+    awaiting: string[]
+  } | null
+  /** Why there is no proposal although everyone is in. */
+  problem: { code: 'unavailable' | 'none_found'; message: string; next_step: string } | null
+  actions: Action[]
+  /** One paragraph the organiser's assistant can relay as is. */
+  summary: string
+}
+
+function venueJson(candidate: VenueCandidate): VenueJson {
+  const details = candidate.venueDetails()
+  return {
+    candidate_id: candidate.id,
+    place_id: candidate.placeId,
+    name: candidate.name,
+    address: candidate.address,
+    location: { lat: candidate.lat, lng: candidate.lng },
+    kind: details.kind ?? null,
+    rating: details.rating ?? null,
+    rating_count: details.ratingCount ?? null,
+    price_level: details.priceLevel ?? null,
+    price_label: priceLabel(details.priceLevel),
+    maps_url: details.mapsUrl ?? null,
+    website: details.website ?? null,
+    hours: details.hours ?? [],
+  }
+}
+
+/** Creating the meetup counts as the organiser accepting whatever place is on offer. */
+function responseOf(attendee: Attendee, phase: Phase): Response | null {
+  if (phase === 'gathering') return null
+  const response = (attendee.response as Response | null) ?? null
+  return response ?? (attendee.role === 'organiser' ? 'accepted' : null)
+}
+
+/** The line of the venue's hours for a weekday (1 is Monday), if the provider gave them. */
+function hoursOn(venue: VenueCandidate, weekday: number | undefined): string | null {
+  const hours = venue.venueDetails().hours ?? []
+  if (!weekday || hours.length !== 7) return null
+  return hours[weekday - 1]
+}
+
+function problemOf(meetup: Meetup): MeetupState['problem'] {
+  if (meetup.proposalProblem === 'none_found') {
+    const word = venueWord(meetup.intent)
+    return {
+      code: 'none_found',
+      message: `There's no ${word} near the middle of the group that everyone can reach by car.`,
+      next_step:
+        "If someone can start from somewhere closer, they can change it in their row. We'll look again as soon as they save.",
+    }
+  }
+  return {
+    code: 'unavailable',
+    message: "The maps service didn't answer, so we couldn't look for a place.",
+    next_step: "It's usually brief. Try again in a minute.",
+  }
+}
+
+function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean): Action[] {
+  if (!viewer) return meetup.attendees.some(isClaimable) ? ['claim'] : []
+
+  const actions: Action[] = []
+  if (viewer.state === 'invited') actions.push('set_starting_point')
+  else if (meetup.status === 'planning') actions.push('change_starting_point')
+  // Someone holding a claim on this device can let it go.
+  if (viewer.claimToken) actions.push('forget')
+
+  if (everyoneIn && !selectedVenue(meetup) && meetup.proposalProblem !== 'none_found') {
+    actions.push('retry_proposal')
+  }
+  if (isOpenForAnswers(meetup)) {
+    if (responseOf(viewer, 'proposed') !== 'accepted') actions.push('accept')
+    if (alternativeFor(meetup, viewer, 'closer')) actions.push('ask_closer')
+    if (alternativeFor(meetup, viewer, 'cheaper')) actions.push('ask_cheaper')
+    if (viewer.role === 'guest' && viewer.response !== 'declined') actions.push('decline')
+    if (viewer.role === 'organiser') actions.push('confirm')
+  }
+  return actions
+}
+
+function summaryFor(state: Omit<MeetupState, 'summary'>): string {
+  const { meetup, proposal, problem } = state
+  if (!state.everyone_in) {
+    const names = joinNames(state.waiting_on.map(firstName))
+    return `Waiting for ${names} to add where they're coming from.`
+  }
+  if (problem) return `Everyone's in, but no place yet. ${problem.message} ${problem.next_step}`
+  if (!proposal) return `${meetup.title}.`
+  const where = `${proposal.venue.name}, ${proposal.venue.address}, on ${proposal.time_label}`
+  if (meetup.phase === 'confirmed') return `Confirmed: ${where}. ${proposal.reason}`
+  const waiting = proposal.awaiting.length
+    ? ` Waiting for ${joinNames(proposal.awaiting)} to answer.`
+    : ''
+  return `Everyone's in. Proposed: ${where}. ${proposal.reason}${waiting}`
+}
+
+/**
+ * The meetup as `viewer` may see it (null: someone who hasn't picked a
+ * name). Needs the meetup with its attendees and venue candidates loaded.
+ */
+export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupState {
+  const waiting = meetup.attendees.filter((a) => a.state === 'invited').map((a) => a.fullName)
+  const everyoneIn = waiting.length === 0
+  const venue = everyoneIn ? selectedVenue(meetup) : null
+  const phase: Phase = !venue
+    ? 'gathering'
+    : meetup.status === 'confirmed'
+      ? 'confirmed'
+      : 'proposed'
+
+  let proposal: MeetupState['proposal'] = null
+  if (venue) {
+    const isFairest = venue.rank === 1
+    const mine = viewer ? venue.minutesFor(viewer.id) : null
+    const startsAt = proposedTime(meetup)
+    proposal = {
+      venue: venueJson(venue),
+      time_label: timeLabel({ startAt: startsAt, timezone: meetup.timezone }),
+      starts_at: startsAt?.toISO() ?? null,
+      your_trip_minutes: mine === null ? null : roughMinutes(mine),
+      reason: proposalReason(
+        venue.allMinutes(),
+        mine === null ? undefined : { minutes: mine, modeWords: 'by car' },
+        isFairest
+      ),
+      is_fairest: isFairest,
+      hours_that_day: hoursOn(venue, startsAt?.setZone(meetup.timezone).weekday),
+      awaiting: meetup.attendees
+        .filter((a) => a.role === 'guest' && a.response === null)
+        .map((a) => firstName(a.fullName)),
+    }
+  }
+
+  const base: Omit<MeetupState, 'summary'> = {
+    version: STATE_VERSION,
+    meetup: {
+      meetup_id: meetup.id,
+      title: meetup.title,
+      intent: meetup.intent,
+      phase,
+      time_label: timeLabel(meetup),
+      timezone: meetup.timezone,
+      link_url: linkUrl(meetup),
+      venue_word: venueWord(meetup.intent),
+    },
+    viewer: viewer && {
+      attendee_id: viewer.id,
+      first_name: firstName(viewer.fullName),
+      role: viewer.role,
+      starting_point:
+        viewer.originLat !== null && viewer.originLng !== null
+          ? {
+              label: startingPointWords(viewer) ?? '',
+              location: { lat: viewer.originLat, lng: viewer.originLng },
+            }
+          : null,
+      response: responseOf(viewer, phase),
+    },
+    attendees: meetup.attendees.map((attendee) => ({
+      attendee_id: attendee.id,
+      full_name: attendee.fullName,
+      first_name: firstName(attendee.fullName),
+      role: attendee.role,
+      presence: presenceOf(attendee),
+      response: responseOf(attendee, phase),
+      is_viewer: attendee.id === viewer?.id,
+    })),
+    waiting_on: waiting,
+    everyone_in: everyoneIn,
+    proposal,
+    problem: everyoneIn && !venue ? problemOf(meetup) : null,
+    actions: actionsFor(meetup, viewer, everyoneIn),
+  }
+  return { ...base, summary: summaryFor(base) }
+}

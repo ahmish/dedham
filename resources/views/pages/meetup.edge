@@ -1,15 +1,15 @@
-@layouts.marketing({ title: meetup.title })
+@layouts.marketing({ title: view.meetup.title })
   <div class="home home--top">
     <article class="prose-card meetup">
       <div class="pc-top">
         <span class="pc-status mono tag">
           <span class="dot"></span>
-          Planning
+          <span data-phase-label>{{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'proposed' ? 'Place proposed' : 'Planning') }}</span>
         </span>
       </div>
 
-      <h1 class="pc-lead">{{ meetup.title }}</h1>
-      <p class="meetup__time">{{ meetup.time_label }}</p>
+      <h1 class="pc-lead">{{ view.meetup.title }}</h1>
+      <p class="meetup__time">{{ view.meetup.time_label }}</p>
 
       {{--
         The people section is swapped in place (see swapPeople in app.js):

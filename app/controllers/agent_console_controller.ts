@@ -136,7 +136,7 @@ export default class AgentConsoleController {
           isError: Boolean(result.isError),
           summary: (body.summary ?? body.message) as string | undefined,
           code: body.code as string | undefined,
-          linkUrl: body.link_url as string | undefined,
+          linkUrl: (body.meetup as { link_url?: string } | undefined)?.link_url,
           request: JSON.stringify({ name: 'create_meetup', arguments: args }, null, 2),
           response: JSON.stringify(body, null, 2),
         },

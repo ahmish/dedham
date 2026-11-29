@@ -10,16 +10,20 @@ import {
   isClaimable,
   releaseAttendee,
   findMeetupByToken,
-  meetupView,
   proposeAgain,
-  reasonFor,
   setStartingPoint,
   startingPointWords,
 } from '#services/meetup_service'
+import { meetupState, type MeetupState } from '#services/meetup_state'
+import { askForSomethingElse, confirm, respond, WANTS } from '#services/agreement_service'
 import { geo } from '#services/geo/index'
 import { GeoUnavailableError } from '#services/geo/types'
 
 const claimValidator = vine.compile(vine.object({ attendee_id: vine.string().uuid() }))
+const respondValidator = vine.compile(
+  vine.object({ response: vine.enum(['accepted', 'declined'] as const) })
+)
+const somethingElseValidator = vine.compile(vine.object({ want: vine.enum(WANTS) }))
 
 const startingPointValidator = vine.compile(
   vine.object({
@@ -74,17 +78,38 @@ interface PageState {
   change?: boolean
   geoError?: string
   claimError?: string
+  /** A one-off message after an action, e.g. why the place didn't change. */
+  notice?: string
 }
 
-/** Everything the meetup page and its people section show, from the server's state. */
-function pageData(meetup: Meetup, { me, change, geoError, claimError }: PageState) {
-  const view = meetupView(meetup)
+/**
+ * Changes whenever anything another device would want to see changes:
+ * who has claimed or responded, answers, the place on offer, the phase.
+ * The page polls it to know when to fetch the section again.
+ */
+function fingerprint(state: MeetupState): string {
+  return [
+    state.meetup.phase,
+    state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
+    ...state.attendees.map((a) => `${a.presence}:${a.response ?? ''}`),
+  ].join('|')
+}
+
+/**
+ * Everything the meetup page and its people section show: the viewer's
+ * meetup state (the same JSON as GET /m/<token>/state), plus what only the
+ * page needs (form state and messages).
+ */
+function pageData(meetup: Meetup, { me, change, geoError, claimError, notice }: PageState) {
+  const state = meetupState(meetup, me)
   return {
     token: meetup.linkToken,
-    meetup: view,
+    // "view", not "state": Edge keeps its own template data in `state`.
+    view: state,
+    fingerprint: fingerprint(state),
     // "Waiting for you and Dev" on your own page.
     waitingText: joinNames(
-      [...view.waiting_on]
+      [...state.waiting_on]
         .sort((a, b) => Number(b === me?.fullName) - Number(a === me?.fullName))
         .map((name) => (name === me?.fullName ? 'you' : firstName(name)))
     ),
@@ -95,11 +120,12 @@ function pageData(meetup: Meetup, { me, change, geoError, claimError }: PageStat
       // Pre-fills the form when changing a saved starting point.
       savedPlace: me.originLabel,
     },
-    editing: Boolean(me) && (!startingPointWords(me!) || Boolean(change)),
-    // Only your own trip time, never anyone else's.
-    proposalReason: view.proposal ? reasonFor(meetup, me) : null,
+    editing:
+      state.actions.includes('set_starting_point') ||
+      (Boolean(change) && state.actions.includes('change_starting_point')),
     geoError,
     claimError,
+    notice,
   }
 }
 
@@ -115,6 +141,7 @@ async function answer(ctx: HttpContext, meetup: Meetup, state: PageState) {
   if (!wantsPeopleFragment(ctx)) {
     if (state.geoError) ctx.session.flash('geoError', state.geoError)
     if (state.claimError) ctx.session.flash('claimError', state.claimError)
+    if (state.notice) ctx.session.flash('notice', state.notice)
     const query = state.change ? { change: '1' } : {}
     return ctx.response
       .redirect()
@@ -143,6 +170,7 @@ export default class MeetupsController {
       change: ctx.request.input('change') === '1',
       geoError: ctx.session.flashMessages.get('geoError'),
       claimError: ctx.session.flashMessages.get('claimError'),
+      notice: ctx.session.flashMessages.get('notice'),
     })
     if (wantsPeopleFragment(ctx)) return ctx.view.render('partials/meetup_people', data)
     return ctx.view.render('pages/meetup', data)
@@ -260,16 +288,63 @@ export default class MeetupsController {
     }
   }
 
-  /** Who has responded, for the page to notice changes without a reload loop. */
+  /**
+   * The meetup as this device's attendee may see it: the JSON the page
+   * renders from, for clients that draw their own (a map, a native app).
+   */
+  async state(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    return meetupState(meetup, currentAttendee(ctx, meetup))
+  }
+
+  /** Works for me, or can't make it, for the place on offer. */
+  async respond(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me) return ctx.response.forbidden()
+
+    const { response } = await ctx.request.validateUsing(respondValidator)
+    await respond(meetup, me, response)
+    return answer(ctx, meetup, { me })
+  }
+
+  /** Something else: a place closer to me, or cheaper, from the places already found. */
+  async somethingElse(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me) return ctx.response.forbidden()
+
+    const { want } = await ctx.request.validateUsing(somethingElseValidator)
+    const next = await askForSomethingElse(meetup, me, want)
+    const notice = next
+      ? `Here's ${want === 'closer' ? 'a place closer to you' : 'a cheaper place'}. Everyone has been asked again.`
+      : `There's no ${want === 'closer' ? 'closer' : 'cheaper'} place that stays fair for everyone, so the place stays as it is.`
+    return answer(ctx, meetup, { me, notice })
+  }
+
+  /** The organiser confirms the place on offer, whoever has answered. */
+  async confirm(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me || me.role !== 'organiser') return ctx.response.forbidden()
+    await confirm(meetup)
+    return answer(ctx, meetup, { me })
+  }
+
+  /** Changes since the page loaded, for the page to notice them without a reload loop. */
   async status(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
-    const view = meetupView(meetup)
+    const state = meetupState(meetup, null)
     return {
-      waiting_on: view.waiting_on,
-      everyone_in: view.everyone_in,
-      // Lets an open page notice claims made on other devices.
-      presence: view.attendees.map((attendee) => attendee.presence),
+      waiting_on: state.waiting_on,
+      everyone_in: state.everyone_in,
+      phase: state.meetup.phase,
+      fingerprint: fingerprint(state),
     }
   }
 }

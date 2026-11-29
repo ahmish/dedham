@@ -84,16 +84,28 @@ export function roughMinutes(minutes: number): number {
 /**
  * Why this place, for one viewer: "About 25 min for you by car, a similar
  * trip for everyone." Says nothing about anyone else's trip beyond
- * whether the trips are alike (within 10 minutes of each other).
+ * whether the trips are alike (within 10 minutes of each other). A place
+ * chosen after someone asked for something else isn't called the fairest.
  */
 export function proposalReason(
   everyonesMinutes: number[],
-  yours?: { minutes: number; modeWords: string }
+  yours?: { minutes: number; modeWords: string },
+  fairest = true
 ): string {
   const similar = Math.max(...everyonesMinutes) - Math.min(...everyonesMinutes) <= 10
-  const group = similar ? 'a similar trip for everyone' : 'the fairest pick for the group'
+  const group = similar
+    ? 'a similar trip for everyone'
+    : fairest
+      ? 'the fairest pick for the group'
+      : 'still fair for the group'
   if (!yours) return `${group.charAt(0).toUpperCase()}${group.slice(1)}.`
   return `About ${roughMinutes(yours.minutes)} min for you ${yours.modeWords}, ${group}.`
+}
+
+/** "$", "$$", "$$$", "$$$$"; "Free" for 0. */
+export function priceLabel(level: number | undefined): string | null {
+  if (level === undefined) return null
+  return level === 0 ? 'Free' : '$'.repeat(level)
 }
 
 /** What a meetup looks for, by intent: "café", "restaurant", "bar". */

@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { GoogleGeoProvider, townLabel } from '#services/geo/google_geo_provider'
+import { GoogleGeoProvider, townLabel, VENUE_FIELDS } from '#services/geo/google_geo_provider'
 import { GeoUnavailableError } from '#services/geo/types'
 import { FakeGeoProvider } from '#services/geo/fake_geo_provider'
 import { kmBetween } from '#services/geo/distance'
@@ -269,6 +269,7 @@ test.group('GoogleGeoProvider', (group) => {
         address: '12 Main St, Mansfield',
         lat: 42.03,
         lng: -71.22,
+        details: {},
       },
     ])
     assert.equal(calls[0].url, 'https://places.googleapis.com/v1/places:searchNearby')
@@ -300,6 +301,44 @@ test.group('GoogleGeoProvider', (group) => {
       })
     const [venue] = await geo.searchVenues({ lat: 42.15, lng: -71.2 }, 5000, 'cafe')
     assert.equal(venue.address, '130 Providence Hwy, East Walpole, MA 02032')
+  })
+
+  test('the venue search asks only for Nearby Search Pro fields, the lowest tier', ({ assert }) => {
+    // From Google's Nearby Search (New) field list for the Pro SKU. A field
+    // that isn't here bills every search at a higher tier: confirm the cost
+    // before adding it to this list.
+    const proFields = new Set(
+      [
+        'accessibilityOptions',
+        'addressComponents',
+        'adrFormatAddress',
+        'attributions',
+        'businessStatus',
+        'containingPlaces',
+        'displayName',
+        'formattedAddress',
+        'googleMapsLinks',
+        'googleMapsUri',
+        'iconBackgroundColor',
+        'iconMaskBaseUri',
+        'id',
+        'location',
+        'name',
+        'photos',
+        'plusCode',
+        'postalAddress',
+        'primaryType',
+        'primaryTypeDisplayName',
+        'pureServiceAreaBusiness',
+        'shortFormattedAddress',
+        'subDestinations',
+        'timeZone',
+        'types',
+        'utcOffsetMinutes',
+        'viewport',
+      ].map((field) => `places.${field}`)
+    )
+    for (const field of VENUE_FIELDS) assert.isTrue(proFields.has(field), field)
   })
 
   test('nothing nearby is an empty list', async ({ assert }) => {
@@ -354,8 +393,9 @@ test.group('GoogleGeoProvider', (group) => {
     const drive = bodies.find((b) => b.travelMode === 'DRIVE')
     const transit = bodies.find((b) => b.travelMode === 'TRANSIT')
     assert.lengthOf(drive.origins, 2)
-    assert.equal(drive.routingPreference, 'TRAFFIC_AWARE')
-    assert.equal(drive.departureTime, new Date(arriveBy.getTime() - 30 * 60 * 1000).toISOString())
+    // Traffic would bill the matrix at the Pro tier instead of Essentials.
+    assert.notProperty(drive, 'routingPreference')
+    assert.notProperty(drive, 'departureTime')
     assert.deepEqual(transit.origins, [
       { waypoint: { location: { latLng: { latitude: 42.36, longitude: -71.09 } } } },
     ])
