@@ -181,6 +181,96 @@ Alpine.data('startingPoint', function (suggestUrl, hereUrl) {
 })
 
 /**
+ * The comment that goes with a thumbs down, and optionally a specific
+ * place to suggest instead, picked from a venue search near the group
+ * (arrows or Tab and Enter, like the starting point). Send is on only when
+ * the comment changed or a place was picked.
+ */
+Alpine.data('commentForm', function (venuesUrl) {
+  return {
+    text: '',
+    saved: '',
+    query: '',
+    suggestions: [],
+    active: -1,
+    sessionToken: crypto.randomUUID(),
+    placeId: '',
+    placeName: '',
+    problem: '',
+    searchTimer: null,
+    init() {
+      this.saved = this.text = this.$el.dataset.saved ?? ''
+    },
+    get changed() {
+      return this.text.trim() !== this.saved.trim() || Boolean(this.placeId)
+    },
+    typed() {
+      this.placeId = ''
+      this.placeName = ''
+      this.problem = ''
+      clearTimeout(this.searchTimer)
+      this.searchTimer = setTimeout(() => this.search(), 250)
+    },
+    keydown(event) {
+      const count = this.suggestions.length
+      if (event.key === 'ArrowDown' && count) {
+        event.preventDefault()
+        this.active = (this.active + 1) % count
+      } else if (event.key === 'ArrowUp' && count) {
+        event.preventDefault()
+        this.active = this.active <= 0 ? count - 1 : this.active - 1
+      } else if (event.key === 'Tab' && count && !event.shiftKey) {
+        if (this.active < count - 1) {
+          event.preventDefault()
+          this.active++
+        } else {
+          this.suggestions = []
+          this.active = -1
+        }
+      } else if (event.key === 'Enter') {
+        // Enter chooses a suggestion; it never sends a half-picked place.
+        if (count) {
+          event.preventDefault()
+          this.choose(this.suggestions[Math.max(this.active, 0)])
+        } else if (!this.changed || (this.query && !this.placeId)) {
+          event.preventDefault()
+        }
+      } else if (event.key === 'Escape' && count) {
+        event.preventDefault()
+        this.suggestions = []
+        this.active = -1
+      }
+    },
+    async search() {
+      const query = this.query.trim()
+      if (query.length < 2) {
+        this.suggestions = []
+        this.active = -1
+        return
+      }
+      const url = `${venuesUrl}?q=${encodeURIComponent(query)}&session=${this.sessionToken}`
+      const response = await fetch(url, { headers: { accept: 'application/json' } }).catch(
+        () => null
+      )
+      const body = response ? await response.json().catch(() => ({})) : {}
+      if (query !== this.query.trim() || this.placeId) return
+      this.suggestions = body.suggestions ?? []
+      this.active = -1
+      if (!response?.ok) this.problem = body.error ?? 'Search is unavailable right now.'
+      else if (this.suggestions.length === 0) this.problem = `No places match "${query}".`
+    },
+    choose(suggestion) {
+      this.placeId = suggestion.placeId
+      this.placeName = suggestion.mainText
+      this.query = [suggestion.mainText, suggestion.secondaryText].filter(Boolean).join(', ')
+      this.suggestions = []
+      this.active = -1
+      this.problem = ''
+    },
+  }
+})
+
+/**
  * The meetup page's people section is swapped in place instead of the
  * whole page reloading. The server stays the source of truth: every
  * action posts to it and gets back the section as it now stands

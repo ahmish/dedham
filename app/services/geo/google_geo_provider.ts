@@ -3,6 +3,7 @@ import type {
   LatLng,
   PlaceSuggestion,
   ResolvedPlace,
+  ResolvedVenue,
   TravelMode,
   TripOrigin,
   Venue,
@@ -147,6 +148,53 @@ export class GoogleGeoProvider implements GeoProvider {
         mainText: prediction.structuredFormat?.mainText?.text ?? prediction.text?.text ?? '',
         secondaryText: prediction.structuredFormat?.secondaryText?.text ?? '',
       }))
+  }
+
+  /**
+   * Autocomplete for a specific place, biased to the group's area. Every
+   * call here and in resolveVenue stays on the Essentials tier: the name
+   * comes from the suggestion, not from Place Details (where it is Pro).
+   */
+  async suggestVenues(
+    query: string,
+    sessionToken: string,
+    near: LatLng
+  ): Promise<PlaceSuggestion[]> {
+    const body = await this.json('https://places.googleapis.com/v1/places:autocomplete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: query,
+        sessionToken,
+        includedRegionCodes: ['us'],
+        locationBias: {
+          circle: { center: { latitude: near.lat, longitude: near.lng }, radius: 30000 },
+        },
+      }),
+    })
+    return (body.suggestions ?? [])
+      .map((suggestion: any) => suggestion.placePrediction)
+      .filter(Boolean)
+      .slice(0, 5)
+      .map((prediction: any) => ({
+        placeId: prediction.placeId,
+        mainText: prediction.structuredFormat?.mainText?.text ?? prediction.text?.text ?? '',
+        secondaryText: prediction.structuredFormat?.secondaryText?.text ?? '',
+      }))
+  }
+
+  async resolveVenue(placeId: string, sessionToken: string): Promise<ResolvedVenue | null> {
+    const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}?sessionToken=${encodeURIComponent(sessionToken)}`
+    // Essentials fields only (see suggestVenues).
+    const place = await this.json(url, {
+      headers: { 'X-Goog-FieldMask': 'location,shortFormattedAddress,formattedAddress' },
+    })
+    if (!place.location) return null
+    return {
+      lat: place.location.latitude,
+      lng: place.location.longitude,
+      address: shortAddress(place),
+    }
   }
 
   async resolvePlace(placeId: string, sessionToken: string): Promise<ResolvedPlace | null> {

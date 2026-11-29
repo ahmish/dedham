@@ -80,7 +80,7 @@ export class MeetupSchema extends BaseModel {
 }
 
 export class VenueCandidateSchema extends BaseModel {
-  static $columns = ['address', 'createdAt', 'details', 'id', 'lat', 'lng', 'matchesPreference', 'meetupId', 'name', 'placeId', 'rank', 'travelMinutes', 'updatedAt'] as const
+  static $columns = ['address', 'createdAt', 'details', 'id', 'lat', 'lng', 'matchesPreference', 'meetupId', 'name', 'placeId', 'rank', 'suggestedBy', 'travelMinutes', 'updatedAt'] as const
   $columns = VenueCandidateSchema.$columns
   @column()
   declare address: string
@@ -104,6 +104,8 @@ export class VenueCandidateSchema extends BaseModel {
   declare placeId: string
   @column()
   declare rank: number
+  @column()
+  declare suggestedBy: string | null
   @column()
   declare travelMinutes: any
   @column.dateTime({ autoCreate: true, autoUpdate: true })

@@ -51,16 +51,16 @@ test.group('Agreeing in the browser', (group) => {
     await dev.getByRole('button', { name: "Thumbs down: doesn't work for me" }).click()
     const send = dev.getByRole('button', { name: 'Send' })
     assert.isTrue(await send.isDisabled(), 'nothing to send yet')
-    await dev.getByLabel('What would work better?').fill('Somewhere quieter?')
+    await dev.getByLabel('Feedback for Ahmed').fill('Somewhere quieter?')
     await send.click()
     // Sent: the button is off again until the text changes.
     await dev.locator('.meetup__comment button:disabled').waitFor()
-    assert.equal(await dev.getByLabel('What would work better?').inputValue(), 'Somewhere quieter?')
+    assert.equal(await dev.getByLabel('Feedback for Ahmed').inputValue(), 'Somewhere quieter?')
     // The same after a reload.
     await dev.reload()
-    await dev.getByLabel('What would work better?').waitFor()
+    await dev.getByLabel('Feedback for Ahmed').waitFor()
     assert.isTrue(await send.isDisabled(), 'unchanged after a reload')
-    await dev.getByLabel('What would work better?').fill('Somewhere quieter, please')
+    await dev.getByLabel('Feedback for Ahmed').fill('Somewhere quieter, please')
     assert.isFalse(await send.isDisabled())
     await send.click()
     await dev.locator('.meetup__comment button:disabled').waitFor()
@@ -85,5 +85,47 @@ test.group('Agreeing in the browser', (group) => {
     await dev.locator('.meetup__proposal--confirmed').waitFor()
     assert.equal(await dev.locator('[data-phase-label]').textContent(), 'Confirmed')
     await ahmed.locator('.meetup__proposal--confirmed').waitFor({ timeout: 10000 })
+  })
+
+  test("a guest's suggested place reaches the organiser, who offers it in one tap", async ({
+    browser,
+    assert,
+  }) => {
+    const meetup = await createMeetup({
+      intent: 'dinner',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      time: { timezone: 'America/New_York', start: '2026-12-01T19:00:00-05:00' },
+    })
+    const url = `${baseUrl}/m/${meetup.linkToken}`
+    const device = async () => {
+      const context = await browser.newContext()
+      return context.newPage()
+    }
+    const [ahmed, sara] = [await device(), await device()]
+    await respondAs(ahmed, url, 'Ahmed Abdalla', 'North Attleboro')
+    await respondAs(sara, url, 'Sara Khan', 'Kendall')
+    await sara.locator('.meetup__proposal').waitFor()
+
+    // Sara says no and picks a place by keyboard.
+    await sara.getByRole('button', { name: "Thumbs down: doesn't work for me" }).click()
+    const place = sara.getByRole('combobox', { name: 'Suggest a place instead (optional)' })
+    await place.pressSequentially('Lantern')
+    await sara.getByRole('option').first().waitFor()
+    await place.press('ArrowDown')
+    await place.press('Enter')
+    await sara.getByRole('button', { name: 'Send' }).click()
+    await sara.getByText('You suggested Lantern House').waitFor()
+
+    // Ahmed sees it and offers it.
+    const offer = ahmed.getByRole('button', { name: "Offer Lantern House, Sara's suggestion" })
+    await offer.waitFor({ timeout: 10000 })
+    await offer.click()
+    await ahmed.locator('.meetup__venue', { hasText: 'Lantern House' }).waitFor()
+
+    await sara.locator('.meetup__venue', { hasText: 'Lantern House' }).waitFor({ timeout: 10000 })
+    await sara.getByRole('button', { name: 'Thumbs up: works for me' }).click()
+    await sara.locator('.meetup__proposal--confirmed').waitFor()
+    assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Confirmed')
   })
 })

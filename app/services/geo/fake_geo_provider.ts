@@ -3,6 +3,7 @@ import type {
   LatLng,
   PlaceSuggestion,
   ResolvedPlace,
+  ResolvedVenue,
   TravelMode,
   TripOrigin,
   Venue,
@@ -183,6 +184,34 @@ export class FakeGeoProvider implements GeoProvider {
     return FAKE_PLACES.filter((place) => matches(place, query))
       .slice(0, 5)
       .map(({ placeId, mainText, secondaryText }) => ({ placeId, mainText, secondaryText }))
+  }
+
+  /**
+   * Made-up venues of every kind whose name matches, placed near `near`;
+   * the place id carries the point, so resolveVenue needs nothing stored.
+   */
+  async suggestVenues(query: string, _sessionToken: string, near: LatLng) {
+    const q = query.trim().toLowerCase()
+    return Object.values(VENUE_NAMES)
+      .flat()
+      .filter((name) => name.toLowerCase().includes(q))
+      .slice(0, 5)
+      .map((name, i) => {
+        const lat = near.lat + 0.01 * (i + 1)
+        const lng = near.lng - 0.01 * (i + 1)
+        return {
+          placeId: `fake-venue:${lat.toFixed(5)}:${lng.toFixed(5)}`,
+          mainText: name,
+          secondaryText: 'Main St',
+        }
+      })
+  }
+
+  async resolveVenue(placeId: string): Promise<ResolvedVenue | null> {
+    const [prefix, lat, lng] = placeId.split(':')
+    if (prefix !== 'fake-venue' || !lat || !lng) return null
+    const point = { lat: Number(lat), lng: Number(lng) }
+    return { ...point, address: `1 Main St, ${await this.labelFor(point.lat, point.lng)}` }
   }
 
   async resolvePlace(placeId: string): Promise<ResolvedPlace | null> {

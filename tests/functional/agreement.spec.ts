@@ -190,8 +190,8 @@ test.group('Agreeing | thumbs up or down', (group) => {
     assert.equal(await voteOf(person(meetup, 'Dev Patel').id), 'down')
 
     const devsPage = textOf(await pageAs(client, meetup, 'Dev Patel'))
-    assert.include(devsPage, 'What would work better? Only Ahmed sees this.')
-    assert.notInclude(textOf(await pageAs(client, meetup, 'Sara Khan')), 'What would work better')
+    assert.include(devsPage, 'Feedback for Ahmed')
+    assert.notInclude(textOf(await pageAs(client, meetup, 'Sara Khan')), 'Feedback for Ahmed')
 
     await vote(client, meetup, 'Dev Patel', 'up')
     assert.equal(await statusOf(meetup), 'confirmed')
@@ -461,6 +461,144 @@ test.group('Agreeing | the organiser decides', (group) => {
       "That place can't be offered, so the place stays as it is."
     )
     assert.equal(await selectedOf(meetup), before)
+  })
+})
+
+test.group('Agreeing | a guest suggests a place', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  /** Search the venues as that guest, then thumbs down with the first match. */
+  async function suggest(client: ApiClient, meetup: Meetup, as: string, query: string) {
+    const search = await client
+      .get(`/m/${meetup.linkToken}/venues?q=${encodeURIComponent(query)}&session=s1`)
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(person(meetup, as).id))
+    const [first] = search.body().suggestions
+    await post(client, meetup, as, 'vote', {
+      vote: 'down',
+      comment: `How about ${first.mainText}?`,
+      place_id: first.placeId,
+      place_name: first.mainText,
+      session_token: 's1',
+    })
+    return first
+  }
+
+  /** Thumbs down suggesting a made-up place at this point. */
+  const suggestAt = (client: ApiClient, meetup: Meetup, as: string, lat: number, lng: number) =>
+    post(client, meetup, as, 'vote', {
+      vote: 'down',
+      place_id: `fake-venue:${lat}:${lng}`,
+      place_name: 'Far Away Diner',
+      session_token: 's1',
+    })
+
+  const suggestionOf = (state: any, firstName: string) =>
+    state.proposal.feedback.find((f: { first_name: string }) => f.first_name === firstName)
+      .suggestion
+
+  test('the organiser sees the suggestion with its fairness and can offer it in one tap', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await vote(client, meetup, 'Sara Khan', 'up')
+    const picked = await suggest(client, meetup, 'Dev Patel', 'Lantern')
+
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const suggestion = suggestionOf(host, 'Dev')
+    assert.equal(suggestion.name, 'Lantern House')
+    assert.equal(suggestion.place_id, picked.placeId)
+    assert.isTrue(suggestion.within_fairness)
+    assert.isTrue(suggestion.reachable)
+    assert.match(suggestion.maps_url, /query_place_id=/)
+    assert.include(host.summary, 'They suggest Lantern House')
+    const hostPage = textOf(await pageAs(client, meetup, 'Ahmed Abdalla'))
+    assert.include(hostPage, 'Suggests')
+    assert.include(hostPage, "Offer Lantern House, Dev's suggestion")
+    // Not one of the places found.
+    assert.notInclude(
+      host.proposal.alternatives.map((a: { candidate_id: string }) => a.candidate_id),
+      suggestion.candidate_id
+    )
+
+    // Only Dev and the organiser know about it.
+    const dev = await stateAs(client, meetup, 'Dev Patel')
+    assert.equal(dev.viewer.suggestion.name, 'Lantern House')
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.notInclude(JSON.stringify(sara), 'Lantern')
+
+    await post(client, meetup, 'Ahmed Abdalla', 'choose', {
+      candidate_id: suggestion.candidate_id,
+    })
+    const after = await stateAs(client, meetup, 'Sara Khan')
+    assert.equal(after.proposal.venue.name, 'Lantern House')
+    assert.isFalse(after.proposal.is_fairest)
+    assert.deepEqual(after.proposal.votes, { up: 0, down: 0 })
+    assert.isNumber(after.proposal.your_trip_minutes)
+  })
+
+  test("a thumbs up drops the guest's suggestion", async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    await suggest(client, meetup, 'Dev Patel', 'Lantern')
+    await vote(client, meetup, 'Dev Patel', 'up')
+
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.isNull(suggestionOf(host, 'Dev'))
+    const loaded = await fresh(meetup)
+    assert.isUndefined(loaded.venueCandidates.find((c) => c.suggestedBy !== null))
+  })
+
+  test('a new suggestion replaces the earlier one', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    await suggest(client, meetup, 'Dev Patel', 'Lantern')
+    await suggest(client, meetup, 'Dev Patel', 'Juniper')
+
+    const loaded = await fresh(meetup)
+    const suggested = loaded.venueCandidates.filter((c) => c.suggestedBy !== null)
+    assert.deepEqual(
+      suggested.map((c) => c.name),
+      ['Juniper']
+    )
+  })
+
+  test('a place far out of the way can still be offered, flagged; one someone cannot reach cannot', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await suggestAt(client, meetup, 'Dev Patel', 42.9, -71.0)
+    await suggestAt(client, meetup, 'Sara Khan', 45.5, -68.5)
+
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const far = suggestionOf(host, 'Dev')
+    assert.isFalse(far.within_fairness)
+    assert.isTrue(far.reachable)
+    const unreachable = suggestionOf(host, 'Sara')
+    assert.isFalse(unreachable.reachable)
+    const page = textOf(await pageAs(client, meetup, 'Ahmed Abdalla'))
+    assert.include(page, 'A much longer trip for someone than the fairest place.')
+    assert.include(page, "Someone can't get there by car, so it can't be offered.")
+
+    const refused = await post(client, meetup, 'Ahmed Abdalla', 'choose', {
+      candidate_id: unreachable.candidate_id,
+    })
+    refused.assertFlashMessage(
+      'notice',
+      "That place can't be offered, so the place stays as it is."
+    )
+    await post(client, meetup, 'Ahmed Abdalla', 'choose', { candidate_id: far.candidate_id })
+    const loaded = await fresh(meetup)
+    assert.equal(loaded.selectedCandidateId, far.candidate_id)
+    // The other suggestion went with the new round of votes.
+    assert.isUndefined(
+      loaded.venueCandidates.find((c) => c.name === 'Far Away Diner' && c.id !== far.candidate_id)
+    )
+  })
+
+  test('venue search is only for someone who has picked their name', async ({ client }) => {
+    const meetup = await proposedMeetup(client)
+    const response = await client.get(`/m/${meetup.linkToken}/venues?q=Lantern`)
+    response.assertStatus(403)
   })
 })
 

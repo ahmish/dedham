@@ -68,8 +68,20 @@ export interface ResolvedPlace {
   label: string
 }
 
+/** A specific place someone picked from venue suggestions. */
+export interface ResolvedVenue {
+  lat: number
+  lng: number
+  /** Street and town: "130 Providence Hwy, East Walpole" */
+  address: string
+}
+
 export interface GeoProvider {
   suggest(query: string, sessionToken: string): Promise<PlaceSuggestion[]>
+  /** Places (cafés, restaurants, anything) matching what someone typed, nearest `near` first. */
+  suggestVenues(query: string, sessionToken: string, near: LatLng): Promise<PlaceSuggestion[]>
+  /** Where a suggested place is; its name comes from the suggestion. */
+  resolveVenue(placeId: string, sessionToken: string): Promise<ResolvedVenue | null>
   resolvePlace(placeId: string, sessionToken: string): Promise<ResolvedPlace | null>
   resolveAddress(address: string): Promise<ResolvedPlace | null>
   /** Town-level label for a point, e.g. the browser's current location. */

@@ -1354,6 +1354,16 @@ input {
 .meetup__feedback-comment {
   color: var(--ink);
 }
+.meetup__suggested {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
 .meetup__alternatives summary {
   color: var(--muted);
   text-decoration: underline;

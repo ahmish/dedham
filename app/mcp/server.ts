@@ -214,8 +214,9 @@ export function buildMcpServer(): McpServer {
         "Act on the proposed place for the organiser, after reading get_meetup's proposal.feedback " +
         "(each person's thumbs up or down, and what they said on a thumbs down): 'confirm' keeps it " +
         "and confirms it for everyone; 'choose_place' offers another place instead, given as " +
-        'candidate_id from proposal.alternatives (fairest first; all stay fair for everyone), and ' +
-        'everyone votes again. Nothing changes unless the organiser decides; only do what they asked. ' +
+        'candidate_id from proposal.alternatives (fairest first; all stay fair for everyone) or from ' +
+        "a guest's proposal.feedback[].suggestion (the place they suggested; check within_fairness " +
+        'and reachable), and everyone votes again. Nothing changes unless the organiser decides; only do what they asked. ' +
         'Returns the meetup as get_meetup does.',
       inputSchema: {
         meetup_id: z.string().max(64),

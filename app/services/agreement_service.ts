@@ -1,16 +1,19 @@
 import db from '@adonisjs/lucid/services/db'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
-import type VenueCandidate from '#models/venue_candidate'
+import VenueCandidate from '#models/venue_candidate'
 import { clearVotes, isComing } from '#services/meetup_service'
+import { geo } from '#services/geo/index'
+import { proposedTime } from '#services/proposal_service'
 
 /**
  * Slice 4: agreeing on the place. Everyone coming sees the place on offer
  * (the fairest at first) and gives it a thumbs up or down, with a comment
  * to say why on a thumbs down. Nothing changes on its own: the organiser
  * reads the votes and comments, then keeps the place (confirms it) or
- * picks another of the places already found, so planning never starts
- * over. Whether someone is coming at all is their RSVP
+ * offers another: one of the places already found, or a place a guest
+ * suggested with their thumbs down. Planning never starts over. Whether someone is coming at all is their RSVP
  * (meetup_service.setRsvp), not a vote.
  */
 
@@ -43,19 +46,132 @@ export function selectedVenue(meetup: Meetup): VenueCandidate | null {
   )
 }
 
+/** The fairest place found (rank 1), which the fairness limit is measured from. */
+function fairestFound(meetup: Meetup): VenueCandidate | null {
+  return (
+    [...(meetup.venueCandidates ?? [])]
+      .filter((candidate) => candidate.suggestedBy === null)
+      .sort((a, b) => a.rank - b.rank)[0] ?? null
+  )
+}
+
 /**
- * The places the organiser can offer instead of the current one, fairest
- * first: every place found whose longest trip is within
- * FAIRNESS_SLACK_MINUTES of the fairest place's.
+ * Whether nobody's trip to this place is more than FAIRNESS_SLACK_MINUTES
+ * longer than the longest trip to the fairest place found.
+ */
+export function isWithinFairness(meetup: Meetup, candidate: VenueCandidate): boolean {
+  const fairest = fairestFound(meetup)
+  return !fairest || candidate.longestMinutes() <= fairest.longestMinutes() + FAIRNESS_SLACK_MINUTES
+}
+
+/**
+ * The places found that the organiser can offer instead of the current
+ * one, fairest first: those within the fairness limit. Guests'
+ * suggestions are offered separately (suggestionBy).
  */
 export function alternatives(meetup: Meetup): VenueCandidate[] {
-  const candidates = [...(meetup.venueCandidates ?? [])].sort((a, b) => a.rank - b.rank)
   const current = selectedVenue(meetup)
-  if (!current || candidates.length === 0) return []
-  const limit = candidates[0].longestMinutes() + FAIRNESS_SLACK_MINUTES
-  return candidates.filter(
-    (candidate) => candidate.id !== current.id && candidate.longestMinutes() <= limit
+  if (!current) return []
+  return [...(meetup.venueCandidates ?? [])]
+    .filter((candidate) => candidate.suggestedBy === null && candidate.id !== current.id)
+    .filter((candidate) => isWithinFairness(meetup, candidate))
+    .sort((a, b) => a.rank - b.rank)
+}
+
+/** The place this attendee suggested with their thumbs down, if any (and it isn't on offer). */
+export function suggestionBy(meetup: Meetup, attendee: Attendee): VenueCandidate | null {
+  const current = selectedVenue(meetup)
+  return (
+    (meetup.venueCandidates ?? []).find(
+      (candidate) => candidate.suggestedBy === attendee.id && candidate.id !== current?.id
+    ) ?? null
   )
+}
+
+/** A place a guest picked from the venue search. */
+export interface PlaceSuggestionInput {
+  placeId: string
+  /** The name as the search showed it. */
+  name: string
+  sessionToken: string
+}
+
+/**
+ * With their thumbs down, a guest suggests a specific place. It is kept
+ * with everyone's trips (timed like the places found) for the organiser
+ * to offer in one tap, replacing any earlier suggestion of theirs. A place
+ * already among those found isn't added again. Throws GeoUnavailableError
+ * when the maps provider fails.
+ */
+export async function suggestPlace(
+  meetup: Meetup,
+  attendee: Attendee,
+  input: PlaceSuggestionInput
+): Promise<void> {
+  if (!isOpenForAnswers(meetup) || !isComing(attendee) || attendee.vote !== 'down') return
+  const found = (meetup.venueCandidates ?? []).find(
+    (candidate) => candidate.placeId === input.placeId && candidate.suggestedBy === null
+  )
+  const earlier = suggestionBy(meetup, attendee)
+  if (found) {
+    if (earlier) await earlier.delete()
+    return
+  }
+
+  const venue = await geo().resolveVenue(input.placeId, input.sessionToken)
+  if (!venue) return
+  const coming = meetup.attendees.filter(isComing)
+  const origins = coming.map((a) => ({
+    point: { lat: a.originLat!, lng: a.originLng! },
+    // Everyone by car for now (see TRAVEL_MODE in meetup_service).
+    mode: 'driving' as const,
+  }))
+  const matrix = await geo().travelMinutes(origins, [venue], proposedTime(meetup)?.toJSDate())
+  const row = matrix.map((perOrigin) => perOrigin[0])
+  const minutes = Object.fromEntries(
+    coming.flatMap((a, i) => (row[i] === null ? [] : [[a.id, row[i]]]))
+  )
+  const lastRank = Math.max(0, ...(meetup.venueCandidates ?? []).map((c) => c.rank))
+
+  await db.transaction(async (trx) => {
+    if (earlier) {
+      earlier.useTransaction(trx)
+      await earlier.delete()
+    }
+    await VenueCandidate.create(
+      {
+        meetupId: meetup.id,
+        placeId: input.placeId,
+        name: input.name,
+        address: venue.address,
+        lat: venue.lat,
+        lng: venue.lng,
+        travelMinutes: minutes,
+        details: {
+          mapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(input.name)}&query_place_id=${encodeURIComponent(input.placeId)}`,
+        },
+        matchesPreference: null,
+        suggestedBy: attendee.id,
+        rank: lastRank + 1,
+      },
+      { client: trx }
+    )
+  })
+}
+
+/** A guest's suggestion goes when their thumbs down does. */
+async function dropSuggestion(meetup: Meetup, attendee: Attendee, trx: TransactionClientContract) {
+  const current = selectedVenue(meetup)
+  const query = VenueCandidate.query({ client: trx })
+    .where('meetup_id', meetup.id)
+    .where('suggested_by', attendee.id)
+  if (current) query.whereNot('id', current.id)
+  await query.delete()
+}
+
+/** Whether everyone coming can get to this place (a suggestion may be out of reach for someone). */
+export function everyoneCanReach(meetup: Meetup, candidate: VenueCandidate): boolean {
+  return meetup.attendees.filter(isComing).every((a) => candidate.minutesFor(a.id) !== null)
 }
 
 /**
@@ -91,6 +207,7 @@ export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote, com
     attendee.voteComment =
       choice === 'down' ? ((comment?.trim() || attendee.voteComment) ?? null) : null
     await attendee.save()
+    if (choice === 'up') await dropSuggestion(meetup, attendee, trx)
     if (isOpenForAnswers(meetup) && everyoneAgrees(meetup)) {
       meetup.useTransaction(trx)
       meetup.status = 'confirmed'
@@ -100,19 +217,33 @@ export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote, com
 }
 
 /**
- * The organiser offers another of the places found instead. Everyone
- * votes again (votes and comments are cleared). Returns the place, or
- * null if it isn't one of the alternatives.
+ * The organiser offers another place instead: one of the alternatives, or
+ * a guest's suggestion that everyone can reach (the organiser's call, even
+ * past the fairness limit). Everyone votes again: votes, comments and the
+ * other suggestions are cleared. Returns the place, or null if it can't be
+ * offered.
  */
 export async function choosePlace(
   meetup: Meetup,
   candidateId: string
 ): Promise<VenueCandidate | null> {
   if (!isOpenForAnswers(meetup)) return null
-  const next = alternatives(meetup).find((candidate) => candidate.id === candidateId)
+  const suggestions = meetup.attendees
+    .map((attendee) => suggestionBy(meetup, attendee))
+    .filter((candidate) => candidate !== null)
+  const next =
+    alternatives(meetup).find((candidate) => candidate.id === candidateId) ??
+    suggestions.find(
+      (candidate) => candidate.id === candidateId && everyoneCanReach(meetup, candidate)
+    )
   if (!next) return null
 
   await db.transaction(async (trx) => {
+    await VenueCandidate.query({ client: trx })
+      .where('meetup_id', meetup.id)
+      .whereNotNull('suggested_by')
+      .whereNot('id', next.id)
+      .delete()
     await clearVotes(meetup.id, trx)
     for (const attendee of meetup.attendees) {
       attendee.vote = null

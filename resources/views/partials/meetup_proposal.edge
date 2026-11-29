@@ -72,7 +72,10 @@
       @end
 
       @if(view.viewer.vote === 'down')
-        {{-- One button, on only when the text differs from what was sent. --}}
+        {{--
+          Optionally a specific place from the venue search, then feedback
+          for the organiser (only they see it). One Send button, on only when something changed.
+        --}}
         @form({
           route: 'meetups.vote',
           routeParams: { token },
@@ -80,14 +83,55 @@
           'data-swap': 'stay',
           class: 'meetup__comment',
           'data-saved': view.viewer.vote_comment ?? '',
-          'x-data': "{ text: '', saved: '' }",
-          'x-init': "saved = text = $el.dataset.saved ?? ''",
+          'x-data': `commentForm('${route('meetups.venues', { token })}')`,
         })
           <input type="hidden" name="vote" value="down" />
-          <label class="meetup__label" for="vote-comment">What would work better? Only {{ host ? host.first_name : 'the organiser' }} sees this.</label>
+
+          <label class="meetup__label" for="vote-place">Suggest a place instead (optional)</label>
+          @if(view.viewer.suggestion)
+            <p class="meetup__hint">You suggested {{ view.viewer.suggestion.name }}, {{ view.viewer.suggestion.address }}.</p>
+          @end
+          <input
+            id="vote-place"
+            type="text"
+            class="meetup__search"
+            placeholder="Search for a café, restaurant or bar"
+            autocomplete="off"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="vote-place-options"
+            :aria-expanded="suggestions.length > 0"
+            :aria-activedescendant="active >= 0 ? `vote-place-option-${active}` : null"
+            x-model="query"
+            x-on:input="typed()"
+            x-on:keydown="keydown($event)"
+            x-on:blur="setTimeout(() => (suggestions = []), 150)"
+          />
+          <ul id="vote-place-options" class="meetup__suggestions" role="listbox" aria-label="Places" x-show="suggestions.length" x-cloak>
+            <template x-for="(s, i) in suggestions" :key="s.placeId">
+              <li
+                role="option"
+                :id="`vote-place-option-${i}`"
+                :aria-selected="i === active"
+                :class="i === active && 'is-active'"
+                x-on:mousedown.prevent="choose(s)"
+                x-on:mousemove="active = i"
+              >
+                <span class="meetup__suggestion-main" x-text="s.mainText"></span>
+                <span class="meetup__suggestion-sub" x-text="s.secondaryText"></span>
+              </li>
+            </template>
+          </ul>
+          <p class="meetup__error" x-show="problem" x-cloak x-text="problem" role="alert"></p>
+          <input type="hidden" name="place_id" :value="placeId" />
+          <input type="hidden" name="place_name" :value="placeName" />
+          <input type="hidden" name="session_token" :value="sessionToken" />
+
+          <label class="meetup__label" for="vote-comment">Feedback for {{ host ? host.first_name : 'the organiser' }}</label>
           <textarea id="vote-comment" name="comment" rows="2" maxlength="500" class="meetup__search" x-model="text">{{ view.viewer.vote_comment ?? '' }}</textarea>
+
           <div class="meetup__comment-actions">
-            <button type="submit" class="btn btn--secondary" :disabled="text.trim() === saved.trim()">Send</button>
+            <button type="submit" class="btn btn--secondary" :disabled="!changed">Send</button>
           </div>
         @end
       @end
@@ -107,6 +151,26 @@
             </span>
             @if(f.comment)
               <q class="meetup__feedback-comment">{{ f.comment }}</q>
+            @end
+            @if(f.suggestion)
+              <div class="meetup__suggested">
+                <span class="meetup__alt-text">
+                  <span>Suggests <span class="meetup__alt-name">{{ f.suggestion.name }}</span></span>
+                  <span class="meetup__alt-sub">{{ f.suggestion.address }}</span>
+                  @if(f.suggestion.maps_url)
+                    <a href="{{ f.suggestion.maps_url }}" target="_blank" rel="noopener" class="meetup__alt-sub">Open in Maps</a>
+                  @end
+                  <span class="meetup__alt-sub">
+                    {{ !f.suggestion.reachable ? "Someone can't get there by car, so it can't be offered." : (f.suggestion.within_fairness ? 'Still fair for everyone.' : 'A much longer trip for someone than the fairest place.') }}
+                  </span>
+                </span>
+                @if(view.actions.includes('confirm') && f.suggestion.reachable)
+                  @form({ route: 'meetups.choose', routeParams: { token }, method: 'POST', 'data-swap': 'stay' })
+                    <input type="hidden" name="candidate_id" value="{{ f.suggestion.candidate_id }}" />
+                    <button type="submit" class="btn btn--secondary" aria-label="Offer {{ f.suggestion.name }}, {{ f.first_name }}'s suggestion">Offer this</button>
+                  @end
+                @end
+              </div>
             @end
           </li>
         @end

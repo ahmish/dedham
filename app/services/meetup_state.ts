@@ -3,6 +3,9 @@ import type Meetup from '#models/meetup'
 import type VenueCandidate from '#models/venue_candidate'
 import {
   alternatives,
+  everyoneCanReach,
+  isWithinFairness,
+  suggestionBy,
   isOpenForAnswers,
   selectedVenue,
   voteOf,
@@ -117,6 +120,8 @@ export interface MeetupState {
     vote: Vote | null
     /** What they said with a thumbs down. */
     vote_comment: string | null
+    /** The place they suggested with it, if any. */
+    suggestion: { name: string; address: string } | null
   } | null
   attendees: {
     attendee_id: string
@@ -167,7 +172,18 @@ export interface MeetupState {
      * keep the place or offer another.
      */
     feedback:
-      | { attendee_id: string; first_name: string; vote: Vote | null; comment: string | null }[]
+      | {
+          attendee_id: string
+          first_name: string
+          vote: Vote | null
+          comment: string | null
+          /**
+           * The place they suggested instead, to offer with choose_place:
+           * whether it stays within the fairness limit, and whether
+           * everyone coming can get there at all (it can't be offered if not).
+           */
+          suggestion: (VenueJson & { within_fairness: boolean; reachable: boolean }) | null
+        }[]
       | null
     /**
      * For the organiser only (empty for anyone else): the other places
@@ -199,6 +215,21 @@ function venueJson(candidate: VenueCandidate): VenueJson {
     website: details.website ?? null,
     hours: details.hours ?? [],
   }
+}
+
+function suggestionJson(meetup: Meetup, attendee: Attendee) {
+  const suggested = suggestionBy(meetup, attendee)
+  if (!suggested) return null
+  return {
+    ...venueJson(suggested),
+    within_fairness: isWithinFairness(meetup, suggested),
+    reachable: everyoneCanReach(meetup, suggested),
+  }
+}
+
+function viewerSuggestion(meetup: Meetup, viewer: Attendee, phase: Phase) {
+  const mine = phase === 'gathering' ? null : suggestionBy(meetup, viewer)
+  return mine && { name: mine.name, address: mine.address }
 }
 
 function rsvpOf(attendee: Attendee): Rsvp | null {
@@ -284,7 +315,11 @@ function summaryFor(state: Omit<MeetupState, 'summary'>): string {
   const votes = ` ${up} thumbs up, ${down} down so far${proposal.awaiting.length ? `; ${joinNames(proposal.awaiting)} still to vote` : ''}.`
   const said = (proposal.feedback ?? [])
     .filter((f) => f.vote === 'down')
-    .map((f) => ` ${f.first_name} gave it a thumbs down${f.comment ? `: "${f.comment}"` : '.'}`)
+    .map(
+      (f) =>
+        ` ${f.first_name} gave it a thumbs down${f.comment ? `: "${f.comment}"` : '.'}` +
+        (f.suggestion ? ` They suggest ${f.suggestion.name}, ${f.suggestion.address}.` : '')
+    )
     .join('')
   return `Everyone's in. Proposed: ${where}. ${proposal.reason}${unmet}${votes}${said}${notComing}`
 }
@@ -336,6 +371,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
             first_name: firstName(a.fullName),
             vote: voteIn(a, 'proposed'),
             comment: a.voteComment,
+            suggestion: suggestionJson(meetup, a),
           }))
         : null,
       alternatives: isOrganiser && phase === 'proposed' ? alternatives(meetup).map(venueJson) : [],
@@ -369,6 +405,7 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
       rsvp: rsvpOf(viewer),
       vote: voteIn(viewer, phase),
       vote_comment: phase === 'gathering' ? null : viewer.voteComment,
+      suggestion: viewerSuggestion(meetup, viewer, phase),
     },
     attendees: meetup.attendees.map((attendee) => ({
       attendee_id: attendee.id,

@@ -17,7 +17,16 @@ import {
   startingPointWords,
 } from '#services/meetup_service'
 import { meetupState, type MeetupState } from '#services/meetup_state'
-import { choosePlace, COMMENT_MAX_LENGTH, confirm, vote, VOTES } from '#services/agreement_service'
+import {
+  choosePlace,
+  COMMENT_MAX_LENGTH,
+  confirm,
+  selectedVenue,
+  suggestPlace,
+  vote,
+  VOTES,
+} from '#services/agreement_service'
+import { searchArea } from '#services/proposal_service'
 import { geo } from '#services/geo/index'
 import { GeoUnavailableError } from '#services/geo/types'
 
@@ -26,6 +35,10 @@ const voteValidator = vine.compile(
   vine.object({
     vote: vine.enum(VOTES),
     comment: vine.string().trim().maxLength(COMMENT_MAX_LENGTH).optional(),
+    // A place picked from the venue search, suggested instead.
+    place_id: vine.string().maxLength(300).optional(),
+    place_name: vine.string().trim().maxLength(200).optional(),
+    session_token: vine.string().maxLength(64).optional(),
   })
 )
 const chooseValidator = vine.compile(vine.object({ candidate_id: vine.string().uuid() }))
@@ -305,6 +318,34 @@ export default class MeetupsController {
   }
 
   /**
+   * Places to suggest instead of the one on offer, near the group. Only
+   * for someone who has picked their name.
+   */
+  async suggestVenues(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    const me = meetup && currentAttendee(ctx, meetup)
+    if (!meetup || !me) return ctx.response.forbidden()
+
+    const query = String(ctx.request.input('q', '')).trim().slice(0, 100)
+    const sessionToken = String(ctx.request.input('session', '')).slice(0, 64)
+    if (query.length < 2) return { suggestions: [] }
+    const origins = meetup.attendees
+      .filter((a) => a.state === 'responded' && a.originLat !== null && a.originLng !== null)
+      .map((a) => ({ lat: a.originLat!, lng: a.originLng! }))
+    const venue = selectedVenue(meetup)
+    const near = origins.length
+      ? searchArea(origins).center
+      : { lat: venue?.lat ?? me.originLat ?? 0, lng: venue?.lng ?? me.originLng ?? 0 }
+
+    try {
+      return { suggestions: await geo().suggestVenues(query, sessionToken, near) }
+    } catch (error) {
+      if (!(error instanceof GeoUnavailableError)) throw error
+      return ctx.response.serviceUnavailable({ suggestions: [], error: error.message })
+    }
+  }
+
+  /**
    * "Use my location": the town for the browser's position, so the field
    * shows it before saving. Only for someone who has picked their name.
    */
@@ -341,8 +382,24 @@ export default class MeetupsController {
     const me = currentAttendee(ctx, meetup)
     if (!me) return ctx.response.forbidden()
 
-    const { vote: choice, comment } = await ctx.request.validateUsing(voteValidator)
-    await vote(meetup, me, choice, comment)
+    const input = await ctx.request.validateUsing(voteValidator)
+    await vote(meetup, me, input.vote, input.comment)
+    if (input.vote === 'down' && input.place_id && input.place_name) {
+      try {
+        await suggestPlace(meetup, me, {
+          placeId: input.place_id,
+          name: input.place_name,
+          sessionToken: input.session_token ?? '',
+        })
+      } catch (error) {
+        if (!(error instanceof GeoUnavailableError)) throw error
+        return answer(ctx, meetup, {
+          me,
+          notice:
+            "Your comment was sent, but we couldn't look up that place. Try again in a minute.",
+        })
+      }
+    }
     return answer(ctx, meetup, { me })
   }
 
