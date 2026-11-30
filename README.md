@@ -26,7 +26,8 @@ The page updates by itself as others respond, so you don't need to refresh.
 
 ## Prototype limits
 
-- **No sign-in.** Anyone with a meetup link can tap any name nobody has taken yet, so share links only with the people invited. The assistant side is open too: anyone can add Dedham and create meetups until MCP authorization arrives.
+- **No sign-in.** Anyone with a meetup link can tap any name nobody has taken yet, so share links only with the people invited.
+- **No MCP authorization.** The connector URL is open: anyone who has it can add Dedham to their assistant and create meetups. OAuth for the assistant side comes after the prototype.
 - **One device per person.** Your name stays with the browser you tapped it on. "Not me" frees it.
 - **US places only, and every trip is timed by car.** Choosing transit, walking or cycling was left out because it let people pull the place towards themselves.
 - **Places come from Google** and are picked by travel time, not by rating or price.
