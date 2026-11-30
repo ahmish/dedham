@@ -9,7 +9,7 @@ test.group('Landing page', () => {
     const html = await response.text()
 
     assert.equal(response.status, 200)
-    assert.include(html, '<title>Meetup Agent</title>')
+    assert.include(html, '<title>Dedham</title>')
     assert.include(html, 'Find a fair place to meet')
     assert.include(html, 'How it works')
     assert.include(html, 'Early prototype')

@@ -103,10 +103,10 @@ function failure(code: string, message: string): CallToolResult {
 
 export function buildMcpServer(): McpServer {
   const server = new McpServer(
-    { name: 'meetup-agent', version: '0.1.0' },
+    { name: 'dedham', version: '0.1.0' },
     {
       instructions:
-        'Meetup Agent plans in-person get-togethers between the person you are helping and other people: ' +
+        'Dedham plans in-person get-togethers between the person you are helping and other people: ' +
         'coffee, breakfast, lunch, dinner, drinks, or any other meetup. ' +
         'Use create_meetup whenever they want to meet up, get together, catch up or hang out with someone in person, ' +
         'and especially when they need a time or a fair place that suits everyone. ' +
