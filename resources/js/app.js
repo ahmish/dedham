@@ -317,9 +317,12 @@ async function swapPeople(url, init = {}, { closing = false } = {}) {
   container.innerHTML = await response.text()
   container.removeAttribute('aria-busy')
 
-  const phase = container.querySelector('[data-phase]')?.dataset.phase
+  // The status and time at the top of the page sit outside this section.
+  const marker = container.querySelector('[data-phase]')?.dataset
   const label = document.querySelector('[data-phase-label]')
-  if (phase && label) label.textContent = phase
+  if (marker?.phase && label) label.textContent = marker.phase
+  const time = document.querySelector('[data-time-label]')
+  if (marker?.time && time) time.textContent = marker.time
 
   // Rows that were open stay open; a row that just appeared slides open.
   for (const drawer of container.querySelectorAll('.meetup__drawer')) {

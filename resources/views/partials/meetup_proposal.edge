@@ -12,7 +12,7 @@
 @let(venue = proposal.venue)
 <section class="meetup__proposal meetup__proposal--{{ view.meetup.phase }}" aria-labelledby="proposal-heading">
   <h2 id="proposal-heading" class="tag">
-    {{ view.meetup.phase === 'confirmed' ? 'Confirmed' : 'Proposed place' }}
+    {{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'ended' ? 'Where it was' : 'Proposed place') }}
   </h2>
 
   <p class="meetup__venue">{{ venue.name }}</p>
@@ -29,7 +29,13 @@
       @end
     </p>
   @end
-  <p class="meetup__venue-address">{{ venue.address }}</p>
+  <p class="meetup__venue-address">
+    @if(venue.maps_url)
+      <a href="{{ venue.maps_url }}" target="_blank" rel="noopener">{{ venue.address }}</a>
+    @else
+      {{ venue.address }}
+    @end
+  </p>
   <p class="meetup__venue-time">{{ proposal.time_label }}</p>
   @if(proposal.hours_that_day)
     <p class="meetup__venue-hours">Open {{ proposal.hours_that_day.split(': ').slice(1).join(': ') }} that day</p>
@@ -138,7 +144,7 @@
     </div>
   @end
 
-  @if(proposal.feedback)
+  @if(proposal.feedback && (view.meetup.phase === 'proposed' || view.meetup.phase === 'confirmed'))
     {{-- The organiser decides: what each person said, then keep it or offer another place (until confirmed). --}}
     <div class="meetup__answers meetup__feedback">
       <span class="tag">What people said</span>

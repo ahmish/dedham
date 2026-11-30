@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import type Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
 import type VenueCandidate from '#models/venue_candidate'
@@ -28,7 +29,7 @@ import {
   timeLabel,
   venueWord,
 } from '#services/meetup_text'
-import { proposedTime } from '#services/proposal_service'
+import { meetupEnd, proposedTime } from '#services/proposal_service'
 
 /**
  * The meetup as one person may see it: the only shape the page, the
@@ -59,9 +60,10 @@ export type Action =
 
 /**
  * Where the meetup is: gathering starting points, agreeing on a place
- * ("proposed"), or confirmed.
+ * ("proposed"), confirmed, cancelled by the organiser, or ended (its time
+ * has passed; worked out when the page loads, not stored).
  */
-export type Phase = 'gathering' | 'proposed' | 'confirmed'
+export type Phase = 'gathering' | 'proposed' | 'confirmed' | 'cancelled' | 'ended'
 
 export interface LatLngJson {
   lat: number
@@ -239,7 +241,8 @@ function rsvpOf(attendee: Attendee): Rsvp | null {
 
 /** Votes count only while there is a place to vote on, and only from those coming. */
 function voteIn(attendee: Attendee, phase: Phase): Vote | null {
-  return phase === 'gathering' || !isComing(attendee) ? null : voteOf(attendee)
+  const voting = phase === 'proposed' || phase === 'confirmed' || phase === 'ended'
+  return !voting || !isComing(attendee) ? null : voteOf(attendee)
 }
 
 /** The line of the venue's hours for a weekday (1 is Monday), if the provider gave them. */
@@ -266,7 +269,14 @@ function problemOf(meetup: Meetup): MeetupState['problem'] {
   }
 }
 
-function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean): Action[] {
+function actionsFor(
+  meetup: Meetup,
+  viewer: Attendee | null,
+  everyoneIn: boolean,
+  phase: Phase
+): Action[] {
+  // A cancelled or ended meetup is only there to look at.
+  if (phase === 'cancelled' || phase === 'ended') return []
   if (!viewer) return meetup.attendees.some(isClaimable) ? ['claim'] : []
 
   const actions: Action[] = []
@@ -295,6 +305,12 @@ function actionsFor(meetup: Meetup, viewer: Attendee | null, everyoneIn: boolean
 
 function summaryFor(state: Omit<MeetupState, 'summary'>): string {
   const { meetup, proposal, problem } = state
+  if (meetup.phase === 'cancelled') return `${meetup.title} was cancelled.`
+  if (meetup.phase === 'ended') {
+    return proposal
+      ? `${meetup.title} has ended. It was at ${proposal.venue.name}, ${proposal.venue.address}, on ${proposal.time_label}.`
+      : `${meetup.title} has ended.`
+  }
   const out = state.attendees.filter((a) => a.rsvp === 'no').map((a) => a.first_name)
   const notComing = out.length ? ` ${joinNames(out)} can't make it.` : ''
   if (!state.everyone_in) {
@@ -332,14 +348,21 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
   const waiting = meetup.attendees.filter((a) => a.state === 'invited').map((a) => a.fullName)
   const everyoneIn = waiting.length === 0
   const venue = everyoneIn ? selectedVenue(meetup) : null
-  const phase: Phase = !venue
-    ? 'gathering'
-    : meetup.status === 'confirmed'
-      ? 'confirmed'
-      : 'proposed'
+  const end = meetupEnd(meetup)
+  const phase: Phase =
+    meetup.status === 'cancelled'
+      ? 'cancelled'
+      : end && end < DateTime.now()
+        ? 'ended'
+        : !venue
+          ? 'gathering'
+          : meetup.status === 'confirmed'
+            ? 'confirmed'
+            : 'proposed'
 
   let proposal: MeetupState['proposal'] = null
-  if (venue) {
+  // A cancelled meetup has no place; an ended one still shows where it was.
+  if (venue && phase !== 'cancelled') {
     const isFairest = venue.rank === 1
     const isOrganiser = viewer?.role === 'organiser'
     const guests = meetup.attendees.filter((a) => a.role === 'guest')
@@ -420,8 +443,8 @@ export function meetupState(meetup: Meetup, viewer: Attendee | null): MeetupStat
     waiting_on: waiting,
     everyone_in: everyoneIn,
     proposal,
-    problem: everyoneIn && !venue ? problemOf(meetup) : null,
-    actions: actionsFor(meetup, viewer, everyoneIn),
+    problem: everyoneIn && !venue && phase === 'gathering' ? problemOf(meetup) : null,
+    actions: actionsFor(meetup, viewer, everyoneIn, phase),
   }
   return { ...base, summary: summaryFor(base) }
 }

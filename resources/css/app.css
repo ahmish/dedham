@@ -1183,6 +1183,13 @@ input {
   color: var(--muted);
   font-size: 0.9rem;
 }
+.meetup__notice--over {
+  border: 1px solid var(--line-2);
+  font-weight: 500;
+}
+.meetup__venue-address a {
+  color: inherit;
+}
 .meetup__error {
   margin: 0;
   color: #b42318;

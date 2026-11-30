@@ -16,7 +16,7 @@ import {
   setStartingPoint,
   startingPointWords,
 } from '#services/meetup_service'
-import { meetupState, type MeetupState } from '#services/meetup_state'
+import { meetupState, type MeetupState, type Phase } from '#services/meetup_state'
 import {
   choosePlace,
   COMMENT_MAX_LENGTH,
@@ -104,10 +104,19 @@ interface PageState {
   notice?: string
 }
 
+/** The status at the top of the page. */
+const PHASE_LABELS: Record<Phase, string> = {
+  gathering: 'Planning',
+  proposed: 'Agreeing on a place',
+  confirmed: 'Confirmed',
+  cancelled: 'Cancelled',
+  ended: 'Ended',
+}
+
 /**
  * Changes whenever anything another device would want to see changes:
  * who has claimed or responded, RSVPs, votes, comments and suggested
- * places, the place on offer, the phase.
+ * places, the place on offer, the time, the phase.
  * The page polls it to know when to fetch the section again.
  */
 function fingerprint(state: MeetupState, meetup: Meetup): string {
@@ -124,6 +133,7 @@ function fingerprint(state: MeetupState, meetup: Meetup): string {
     .slice(0, 8)
   return [
     state.meetup.phase,
+    state.meetup.time_label,
     state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
     ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
     forOrganiser,
@@ -142,6 +152,7 @@ function pageData(meetup: Meetup, { me, change, geoError, claimError, notice }: 
     // "view", not "state": Edge keeps its own template data in `state`.
     view: state,
     fingerprint: fingerprint(state, meetup),
+    phaseLabel: PHASE_LABELS[state.meetup.phase],
     // "Waiting for you and Dev" on your own page.
     waitingText: joinNames(
       [...state.waiting_on]

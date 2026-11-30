@@ -37,12 +37,14 @@ test.group('MCP endpoint', (group) => {
     assert.equal(response.status, 405)
   })
 
-  test('offers create_meetup, get_meetup and respond_to_proposal', async ({ assert }) => {
+  test('offers create_meetup, get_meetup, respond_to_proposal and update_meetup', async ({
+    assert,
+  }) => {
     const client = await connect()
     const { tools } = await client.listTools()
     assert.sameMembers(
       tools.map((tool) => tool.name),
-      ['create_meetup', 'get_meetup', 'respond_to_proposal']
+      ['create_meetup', 'get_meetup', 'respond_to_proposal', 'update_meetup']
     )
     await client.close()
   })

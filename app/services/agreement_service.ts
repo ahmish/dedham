@@ -5,7 +5,7 @@ import type Meetup from '#models/meetup'
 import VenueCandidate from '#models/venue_candidate'
 import { clearVotes, isComing } from '#services/meetup_service'
 import { geo } from '#services/geo/index'
-import { proposedTime } from '#services/proposal_service'
+import { isOver, proposedTime } from '#services/proposal_service'
 
 /**
  * Slice 4: agreeing on the place. Everyone coming sees the place on offer
@@ -189,7 +189,7 @@ export function everyoneAgrees(meetup: Meetup): boolean {
 
 /** Whether the place on offer can still be voted on (not confirmed, and there is one). */
 export function isOpenForAnswers(meetup: Meetup): boolean {
-  return meetup.status === 'planning' && selectedVenue(meetup) !== null
+  return meetup.status === 'planning' && selectedVenue(meetup) !== null && !isOver(meetup)
 }
 
 /**
@@ -200,7 +200,7 @@ export function isOpenForAnswers(meetup: Meetup): boolean {
  * hearing how people feel, but they change nothing then.
  */
 export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote, comment?: string) {
-  if (!selectedVenue(meetup) || !isComing(attendee)) return
+  if (!selectedVenue(meetup) || !isComing(attendee) || isOver(meetup)) return
   await db.transaction(async (trx) => {
     attendee.useTransaction(trx)
     attendee.vote = choice

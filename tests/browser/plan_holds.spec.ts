@@ -1,0 +1,71 @@
+import { test } from '@japa/runner'
+import testUtils from '@adonisjs/core/services/test_utils'
+import env from '#start/env'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { createMeetup } from '#services/meetup_service'
+
+/**
+ * Slice 5 in a real browser: the organiser's assistant moves the meetup,
+ * then cancels it, and a guest's open page shows each change by itself.
+ */
+
+const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
+
+async function updateMeetup(args: Record<string, unknown>) {
+  const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
+  await assistant.connect(
+    new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/test-mcp-secret`))
+  )
+  await assistant.callTool({ name: 'update_meetup', arguments: args })
+  await assistant.close()
+}
+
+test.group('The plan holds in the browser', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test("a move and then a cancel show on a guest's open page without a reload", async ({
+    browser,
+    assert,
+  }) => {
+    const meetup = await createMeetup({
+      intent: 'coffee',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      organiserStartingPoint: {
+        place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
+      },
+      time: { timezone: 'America/New_York', start: '2027-12-07T16:00:00-05:00' },
+    })
+    const context = await browser.newContext()
+    const sara = await context.newPage()
+    await sara.goto(`${baseUrl}/m/${meetup.linkToken}`)
+    await sara.getByRole('button', { name: "I'm Sara Khan" }).click()
+    await sara.getByRole('combobox', { name: 'Where are you coming from?' }).fill('Kendall')
+    await sara.getByRole('option').filter({ hasText: 'Kendall' }).first().click()
+    await sara.getByRole('button', { name: 'Save' }).click()
+    await sara.locator('.meetup__proposal').waitFor()
+    await sara.getByRole('button', { name: 'Thumbs up: works for me' }).click()
+    await sara.locator('.meetup__proposal--confirmed').waitFor()
+
+    await updateMeetup({
+      meetup_id: meetup.id,
+      time: { timezone: 'America/New_York', start: '2027-12-07T17:00:00-05:00' },
+    })
+    await sara
+      .locator('[data-time-label]', { hasText: 'Tue 7 Dec, 5pm Eastern' })
+      .waitFor({ timeout: 10_000 })
+    assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Agreeing on a place')
+    assert.equal(
+      await sara
+        .getByRole('button', { name: 'Thumbs up: works for me' })
+        .getAttribute('aria-pressed'),
+      'false',
+      'everyone votes again'
+    )
+
+    await updateMeetup({ meetup_id: meetup.id, cancel: true })
+    await sara.getByText('This meetup was cancelled.').waitFor({ timeout: 10_000 })
+    assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Cancelled')
+  })
+})

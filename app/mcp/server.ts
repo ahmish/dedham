@@ -3,7 +3,14 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { IANAZone } from 'luxon'
 import { z } from 'zod'
 import type Meetup from '#models/meetup'
-import { INTENTS, createMeetup, findMeetupById, type StartingPoint } from '#services/meetup_service'
+import {
+  INTENTS,
+  cancelMeetup,
+  changeTime,
+  createMeetup,
+  findMeetupById,
+  type StartingPoint,
+} from '#services/meetup_service'
 import { meetupState } from '#services/meetup_state'
 import { choosePlace, confirm } from '#services/agreement_service'
 import { joinNames } from '#services/meetup_text'
@@ -104,8 +111,8 @@ export function buildMcpServer(): McpServer {
         'and especially when they need a time or a fair place that suits everyone. ' +
         'It returns a link they share with the people invited; the service then gathers where everyone is coming from ' +
         'and proposes a place. Use get_meetup to check on a meetup you created, including what people ' +
-        'said about the proposed place, and respond_to_proposal when the organiser decides to confirm ' +
-        'it or offer another place.',
+        'said about the proposed place, respond_to_proposal when the organiser decides to confirm ' +
+        'it or offer another place, and update_meetup when they want to change the time or cancel.',
     }
   )
 
@@ -244,6 +251,51 @@ export function buildMcpServer(): McpServer {
         )
       }
       return result(organiserState((await findMeetupById(meetupId))!))
+    }
+  )
+
+  server.registerTool(
+    'update_meetup',
+    {
+      title: 'Change or cancel a meetup',
+      description:
+        "Change a meetup's time, or cancel it, for the organiser; only when they ask. Give either time " +
+        '(the new agreed start or window, as for create_meetup) or cancel: true. A new time keeps the ' +
+        'place on offer (or the confirmed one) and asks everyone to vote on it again. Cancelling tells ' +
+        'everyone on the shared page and cannot be undone. Returns the meetup as get_meetup does.',
+      inputSchema: {
+        meetup_id: z.string().max(64),
+        time: time.optional(),
+        cancel: z.literal(true).optional(),
+      },
+    },
+    async ({ meetup_id: meetupId, time: newTime, cancel }) => {
+      if (Boolean(newTime) === Boolean(cancel)) {
+        return failure('invalid_input', 'Give either time or cancel: true.')
+      }
+      const meetup = await findMeetupById(meetupId)
+      if (!meetup) return failure('not_found', 'No meetup with that id.')
+      const before = organiserState(meetup)
+      if (before.meetup.phase === 'cancelled') {
+        return failure('cancelled', `${before.meetup.title} was already cancelled.`)
+      }
+      if (before.meetup.phase === 'ended') {
+        return failure('ended', `${before.meetup.title} has already happened.`)
+      }
+
+      if (cancel) {
+        await cancelMeetup(meetup)
+        return result(organiserState((await findMeetupById(meetupId))!))
+      }
+      await changeTime(meetup, newTime!)
+      const after = organiserState((await findMeetupById(meetupId))!)
+      const place = after.proposal
+        ? ` Everyone has been asked to vote on ${after.proposal.venue.name} again.`
+        : ''
+      return result({
+        ...after,
+        summary: `Moved to ${after.meetup.time_label}.${place} ${after.summary}`,
+      })
     }
   )
 

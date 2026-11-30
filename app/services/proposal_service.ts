@@ -1,4 +1,4 @@
-import type { DateTime } from 'luxon'
+import { DateTime } from 'luxon'
 import logger from '@adonisjs/core/services/logger'
 import type Attendee from '#models/attendee'
 import type Meetup from '#models/meetup'
@@ -43,6 +43,23 @@ export interface RankedVenue {
 /** The proposed time: the agreed time, or the start of the window. */
 export function proposedTime(meetup: Meetup): DateTime | null {
   return meetup.startAt ?? meetup.windowStart
+}
+
+/** How long a meetup is taken to last, after which the page says it has ended. */
+export const MEETUP_HOURS = 2
+
+/** When the meetup is over: its start (or window start) plus MEETUP_HOURS, never before the window ends. */
+export function meetupEnd(meetup: Meetup): DateTime | null {
+  const start = proposedTime(meetup)
+  if (!start) return null
+  const end = start.plus({ hours: MEETUP_HOURS })
+  return meetup.windowEnd && meetup.windowEnd > end ? meetup.windowEnd : end
+}
+
+/** Cancelled, or its time has passed: nothing about it changes any more. */
+export function isOver(meetup: Meetup): boolean {
+  const end = meetupEnd(meetup)
+  return meetup.status === 'cancelled' || (end !== null && end < DateTime.now())
 }
 
 /**

@@ -4,12 +4,12 @@
       <div class="pc-top">
         <span class="pc-status mono tag">
           <span class="dot"></span>
-          <span data-phase-label>{{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'proposed' ? 'Agreeing on a place' : 'Planning') }}</span>
+          <span data-phase-label>{{ phaseLabel }}</span>
         </span>
       </div>
 
       <h1 class="pc-lead">{{ view.meetup.title }}</h1>
-      <p class="meetup__time">{{ view.meetup.time_label }}</p>
+      <p class="meetup__time" data-time-label>{{ view.meetup.time_label }}</p>
       @if(view.meetup.venue_preference)
         <p class="meetup__preference">Looking for: {{ view.meetup.venue_preference }}</p>
       @end

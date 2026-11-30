@@ -13,10 +13,15 @@
   says they're coming (by giving a starting point) or can't make it.
   Votes on the place are shown with the place, not here.
 --}}
-      {{-- Keeps the status at the top of the page in step when this section is swapped in. --}}
-      <span hidden data-phase="{{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'proposed' ? 'Agreeing on a place' : 'Planning') }}"></span>
+      {{-- Keeps the status and time at the top of the page in step when this section is swapped in. --}}
+      <span hidden data-phase="{{ phaseLabel }}" data-time="{{ view.meetup.time_label }}"></span>
       @if(notice)
         <p class="meetup__notice" role="status">{{ notice }}</p>
+      @end
+      @if(view.meetup.phase === 'cancelled')
+        <p class="meetup__notice meetup__notice--over" role="status">This meetup was cancelled.</p>
+      @elseif(view.meetup.phase === 'ended')
+        <p class="meetup__notice meetup__notice--over" role="status">This meetup has ended.</p>
       @end
 
       @if(view.proposal)
@@ -26,7 +31,7 @@
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
-        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ fingerprint }}', {{ !editing }})"
+        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ fingerprint }}', {{ !editing && view.meetup.phase !== 'cancelled' && view.meetup.phase !== 'ended' }})"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
         @if(claimError)
@@ -129,7 +134,7 @@
             @end
           @end
         </div>
-      @elseif(!view.everyone_in)
+      @elseif(!view.everyone_in && view.meetup.phase === 'gathering')
         <p class="pc-para">
           Waiting for {{ waitingText }}. Once everyone has said where they're coming from, a fair place to meet appears here.
         </p>

@@ -237,6 +237,42 @@ async function saveProposal(
   await meetup.save()
 }
 
+/** The time, as create_meetup takes it: an agreed start, or a rough window. */
+export type MeetupTime = CreateMeetupInput['time']
+
+/**
+ * Slice 5: the organiser moves the meetup. A place on offer (or confirmed)
+ * stays, since trips are timed without traffic, but everyone votes on it
+ * again at the new time: votes, comments and suggestions are cleared and a
+ * confirmed meetup goes back to agreeing. Does nothing to a cancelled one.
+ * Load the meetup again afterwards.
+ */
+export async function changeTime(meetup: Meetup, time: MeetupTime): Promise<void> {
+  if (meetup.status === 'cancelled') return
+  await db.transaction(async (trx) => {
+    meetup.useTransaction(trx)
+    meetup.merge({
+      startAt: time.start ? DateTime.fromISO(time.start) : null,
+      windowStart: time.window ? DateTime.fromISO(time.window.earliest) : null,
+      windowEnd: time.window ? DateTime.fromISO(time.window.latest) : null,
+      timezone: time.timezone,
+      status: 'planning',
+    })
+    await meetup.save()
+    await clearVotes(meetup.id, trx)
+    await VenueCandidate.query({ client: trx })
+      .where('meetup_id', meetup.id)
+      .whereNotNull('suggested_by')
+      .delete()
+  })
+}
+
+/** Slice 5: the organiser calls it off. The page then says so and offers nothing more. */
+export async function cancelMeetup(meetup: Meetup): Promise<void> {
+  meetup.status = 'cancelled'
+  await meetup.save()
+}
+
 /** Nobody has voted on the place on offer (it is new, or there is none). */
 export async function clearVotes(meetupId: string, trx?: TransactionClientContract) {
   await (trx ?? db)
