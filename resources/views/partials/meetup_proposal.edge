@@ -61,8 +61,9 @@
   @if(view.actions.includes('vote_up'))
     @let(host = view.attendees.find((a) => a.role === 'organiser'))
     <div class="meetup__answers">
-      {{-- One choice: the pressed thumb is yours; pick the other to change it. --}}
+      {{-- One choice: the pressed thumb is yours; tap it again to take it back, or the other to change it. --}}
       @form({ route: 'meetups.vote', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__votes' })
+        <input type="hidden" name="toggle" value="1" />
         <button type="submit" name="vote" value="up" class="meetup__vote" aria-pressed="{{ view.viewer.vote === 'up' }}" aria-label="Thumbs up: works for me">
           <span aria-hidden="true">👍</span>
           @if(proposal.votes.up)

@@ -77,7 +77,13 @@ test.group('Agreeing in the browser', (group) => {
     const newPick = await ahmed.locator('.meetup__venue').innerText()
     assert.notEqual(newPick, firstPick)
 
-    // Everyone votes again on it.
+    // Everyone votes again on it. (A second tap on your thumb takes it back.)
+    const saraUp = sara.getByRole('button', { name: 'Thumbs up: works for me' })
+    await sara.locator('.meetup__venue', { hasText: newPick }).waitFor({ timeout: 10000 })
+    await saraUp.click()
+    await sara.locator('.meetup__vote[aria-pressed="true"]').waitFor()
+    await saraUp.click()
+    await sara.locator('.meetup__vote[aria-pressed="true"]').waitFor({ state: 'detached' })
     for (const page of [sara, dev]) {
       await page.locator('.meetup__venue', { hasText: newPick }).waitFor({ timeout: 10000 })
       await page.getByRole('button', { name: 'Thumbs up: works for me' }).click()

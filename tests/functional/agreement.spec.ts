@@ -219,6 +219,37 @@ test.group('Agreeing | thumbs up or down', (group) => {
     assert.isNull(dev.voteComment)
   })
 
+  test('tapping your thumb again takes the vote back; the comment box keeps it', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    const thumb = (choice: 'up' | 'down') =>
+      post(client, meetup, 'Dev Patel', 'vote', { vote: choice, toggle: '1' })
+    const dev = await Attendee.findOrFail(person(meetup, 'Dev Patel').id)
+
+    await thumb('up')
+    await dev.refresh()
+    assert.equal(dev.vote, 'up')
+    await thumb('up')
+    await dev.refresh()
+    assert.isNull(dev.vote)
+
+    // A thumbs down with a comment: Send again keeps it, the thumb takes it back.
+    await thumb('down')
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Too far' })
+    await post(client, meetup, 'Dev Patel', 'vote', { vote: 'down', comment: 'Much too far' })
+    await dev.refresh()
+    assert.equal(dev.vote, 'down')
+    assert.equal(dev.voteComment, 'Much too far')
+    await thumb('down')
+    await dev.refresh()
+    assert.isNull(dev.vote)
+    assert.isNull(dev.voteComment)
+    const state = await stateAs(client, meetup, 'Dev Patel')
+    assert.deepEqual(state.proposal.votes, { up: 0, down: 0 })
+  })
+
   test('the organiser decides rather than votes', async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
     const state = await stateAs(client, meetup, 'Ahmed Abdalla')

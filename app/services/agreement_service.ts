@@ -198,9 +198,28 @@ export function isOpenForAnswers(meetup: Meetup): boolean {
  * stays); a thumbs up clears it. Confirms the meetup when that completes
  * it. Votes still count after confirmation, so the organiser keeps
  * hearing how people feel, but they change nothing then.
+ *
+ * With `toggle` (the thumbs themselves), giving the vote you already gave
+ * takes it back: no vote, and its comment and suggestion go with it.
  */
-export async function vote(meetup: Meetup, attendee: Attendee, choice: Vote, comment?: string) {
+export async function vote(
+  meetup: Meetup,
+  attendee: Attendee,
+  choice: Vote,
+  comment?: string,
+  { toggle = false }: { toggle?: boolean } = {}
+) {
   if (!selectedVenue(meetup) || !isComing(attendee) || isOver(meetup)) return
+  if (toggle && attendee.vote === choice) {
+    await db.transaction(async (trx) => {
+      attendee.useTransaction(trx)
+      attendee.vote = null
+      attendee.voteComment = null
+      await attendee.save()
+      await dropSuggestion(meetup, attendee, trx)
+    })
+    return
+  }
   await db.transaction(async (trx) => {
     attendee.useTransaction(trx)
     attendee.vote = choice

@@ -35,6 +35,8 @@ const voteValidator = vine.compile(
   vine.object({
     vote: vine.enum(VOTES),
     comment: vine.string().trim().maxLength(COMMENT_MAX_LENGTH).optional(),
+    // From the thumbs: tapping the vote you already gave takes it back.
+    toggle: vine.boolean().optional(),
     // A place picked from the venue search, suggested instead.
     place_id: vine.string().maxLength(300).optional(),
     place_name: vine.string().trim().maxLength(200).optional(),
@@ -400,7 +402,7 @@ export default class MeetupsController {
     if (!me) return ctx.response.forbidden()
 
     const input = await ctx.request.validateUsing(voteValidator)
-    await vote(meetup, me, input.vote, input.comment)
+    await vote(meetup, me, input.vote, input.comment, { toggle: input.toggle })
     if (input.vote === 'down' && input.place_id && input.place_name) {
       try {
         await suggestPlace(meetup, me, {
