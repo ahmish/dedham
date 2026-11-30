@@ -8,6 +8,7 @@ import {
   cancelMeetup,
   changeTime,
   createMeetup,
+  setVenuePreference,
   findMeetupById,
   type StartingPoint,
 } from '#services/meetup_service'
@@ -221,6 +222,9 @@ export function buildMcpServer(): McpServer {
       title: 'Update a meetup',
       description:
         'Change a meetup for the organiser; only what they asked for. Give one or more of: ' +
+        'venue_preference, what kind of place they want in their words (as for create_meetup; null ' +
+        'for anything), which looks for places again once everyone is in, so everyone votes on a new ' +
+        'proposal (not with selected_candidate_id, whose places it replaces); ' +
         "selected_candidate_id, to offer another place: one from get_meetup's proposal.alternatives " +
         "(fairest first; all stay fair for everyone) or a guest's proposal.feedback[].suggestion (check " +
         'within_fairness and reachable), and everyone votes again; time, the new agreed start or ' +
@@ -230,6 +234,7 @@ export function buildMcpServer(): McpServer {
         'Returns the meetup as get_meetup does.',
       inputSchema: {
         meetup_id: z.string().max(64),
+        venue_preference: z.string().trim().max(100).nullable().optional(),
         selected_candidate_id: z.string().max(64).optional(),
         time: time.optional(),
         confirmed: z.literal(true).optional(),
@@ -237,14 +242,22 @@ export function buildMcpServer(): McpServer {
     },
     async ({
       meetup_id: meetupId,
+      venue_preference: preference,
       selected_candidate_id: candidateId,
       time: newTime,
       confirmed,
     }) => {
-      if (!candidateId && !newTime && !confirmed) {
+      const newPreference = preference !== undefined
+      if (!newPreference && !candidateId && !newTime && !confirmed) {
         return failure(
           'invalid_input',
-          'Give at least one of selected_candidate_id, time or confirmed.'
+          'Give at least one of venue_preference, selected_candidate_id, time or confirmed.'
+        )
+      }
+      if (newPreference && candidateId) {
+        return failure(
+          'invalid_input',
+          'A new venue_preference replaces the places on offer, so it cannot go with selected_candidate_id.'
         )
       }
       let meetup = await findMeetupById(meetupId)
@@ -252,11 +265,20 @@ export function buildMcpServer(): McpServer {
       const before = organiserState(meetup)
       const refused = overRefusal(before)
       if (refused) return refused
-      if ((candidateId || confirmed) && !before.proposal) {
+      if ((candidateId || (confirmed && !newPreference)) && !before.proposal) {
         return failure('no_proposal', `There's no place on offer yet. ${before.summary}`)
       }
 
       const done: string[] = []
+      if (newPreference) {
+        await setVenuePreference(meetup, preference)
+        meetup = (await findMeetupById(meetupId))!
+        done.push(
+          meetup.venuePreference
+            ? `Now looking for: ${meetup.venuePreference}.`
+            : 'No longer looking for any kind of place in particular.'
+        )
+      }
       if (candidateId) {
         const next = await choosePlace(meetup, candidateId)
         if (!next) {
@@ -280,8 +302,12 @@ export function buildMcpServer(): McpServer {
         )
       }
       if (confirmed) {
-        await confirm(meetup)
-        meetup = (await findMeetupById(meetupId))!
+        if (organiserState(meetup).proposal) {
+          await confirm(meetup)
+          meetup = (await findMeetupById(meetupId))!
+        } else {
+          done.push('There was no place to confirm.')
+        }
       }
       const after = organiserState(meetup)
       return result({ ...after, summary: [...done, after.summary].join(' ') })

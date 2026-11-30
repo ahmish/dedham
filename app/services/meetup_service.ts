@@ -180,6 +180,18 @@ async function saveAndPropose(meetup: Meetup, attendee: Attendee) {
   })
 }
 
+/**
+ * The organiser says what kind of place they want after creating the
+ * meetup (null: anything of the kind). Once everyone is in, the places are
+ * looked for again with it: a new proposal, so everyone votes again and a
+ * confirmed meetup goes back to agreeing.
+ */
+export async function setVenuePreference(meetup: Meetup, preference: string | null) {
+  meetup.venuePreference = preference?.trim() || null
+  await meetup.save()
+  await proposeAgain(meetup)
+}
+
 /** Look for a place again, after the maps provider failed. */
 export async function proposeAgain(meetup: Meetup): Promise<void> {
   if (!meetup.attendees.every(isIn)) return

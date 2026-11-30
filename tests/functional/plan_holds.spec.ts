@@ -346,3 +346,84 @@ test.group('The plan holds | the organiser on the page', (group) => {
     assert.equal(sara.meetup.phase, 'proposed')
   })
 })
+
+test.group('The plan holds | a venue preference given later', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  const venuesOf = async (meetup: Meetup) => {
+    const loaded = await Meetup.query()
+      .where('id', meetup.id)
+      .preload('venueCandidates')
+      .firstOrFail()
+    return loaded.venueCandidates
+  }
+
+  test('looks for places again with it, and everyone votes on the new proposal', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await post(client, meetup, 'Ahmed Abdalla', 'confirm')
+
+    // The made-up cafés with "Coffee" in their names match.
+    const { isError, body } = await updateMeetup({
+      meetup_id: meetup.id,
+      venue_preference: 'Coffee',
+    })
+
+    assert.isFalse(isError)
+    assert.equal(body.meetup.venue_preference, 'Coffee')
+    assert.equal(body.meetup.phase, 'proposed', 'a confirmed meetup goes back to agreeing')
+    assert.isTrue(body.proposal.matches_preference)
+    assert.include(body.proposal.venue.name, 'Coffee')
+    assert.include(body.summary, 'Now looking for: Coffee.')
+    for (const venue of await venuesOf(meetup)) assert.include(venue.name, 'Coffee')
+  })
+
+  test('null clears it and looks again for any place of the kind', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    await updateMeetup({ meetup_id: meetup.id, venue_preference: 'Coffee' })
+
+    const { body } = await updateMeetup({ meetup_id: meetup.id, venue_preference: null })
+    assert.isNull(body.meetup.venue_preference)
+    assert.isNull(body.proposal.matches_preference)
+    assert.include(body.summary, 'No longer looking for any kind of place in particular.')
+    const venues = await venuesOf(meetup)
+    assert.isAbove(venues.length, 3)
+  })
+
+  test('before everyone is in, it is only kept for the search to come', async ({ assert }) => {
+    const meetup = await createMeetup({
+      intent: 'dinner',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      time: { timezone: 'America/New_York', start: '2027-12-07T19:00:00-05:00' },
+    })
+    const { body } = await updateMeetup({ meetup_id: meetup.id, venue_preference: 'Italian' })
+    assert.equal(body.meetup.phase, 'gathering')
+    assert.equal(body.meetup.venue_preference, 'Italian')
+  })
+
+  test('cannot go with selected_candidate_id; can go with confirmed', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    const [first] = await venuesOf(meetup)
+    const both = await updateMeetup({
+      meetup_id: meetup.id,
+      venue_preference: 'Coffee',
+      selected_candidate_id: first.id,
+    })
+    assert.isTrue(both.isError)
+    assert.equal(both.body.code, 'invalid_input')
+
+    const { body } = await updateMeetup({
+      meetup_id: meetup.id,
+      venue_preference: 'Coffee',
+      confirmed: true,
+    })
+    assert.equal(body.meetup.phase, 'confirmed')
+    assert.include(body.proposal.venue.name, 'Coffee')
+  })
+})
