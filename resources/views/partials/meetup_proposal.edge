@@ -58,9 +58,10 @@
     ></iframe>
   @end
 
-  @if(venue.maps_url || venue.website)
+  {{-- The embedded map links to Google Maps itself; the link is only for when there's no map. --}}
+  @if((venue.maps_url && !mapUrl) || venue.website)
     <p class="meetup__venue-links">
-      @if(venue.maps_url)
+      @if(venue.maps_url && !mapUrl)
         <a href="{{ venue.maps_url }}" target="_blank" rel="noopener">Open in Maps</a>
       @end
       @if(venue.website)

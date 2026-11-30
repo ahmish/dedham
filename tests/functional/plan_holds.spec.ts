@@ -236,6 +236,8 @@ test.group('The plan holds | on the day and after', (group) => {
     // The made-up place has no Google id, so the map shows its point.
     assert.equal(url.searchParams.get('q'), `${lat},${lng}`)
     assert.include(page, `title="Map of ${sara.proposal.venue.name}"`)
+    // The map links to Google Maps itself, so there's no separate link.
+    assert.notInclude(page, 'Open in Maps')
     // Nobody's starting point is in it.
     assert.notInclude(src!, '41.98')
     assert.notInclude(src!, '41.82')
