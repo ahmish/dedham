@@ -1093,6 +1093,10 @@ input {
   font-size: 0.85rem;
   color: var(--subtle);
 }
+.landing__note a {
+  color: inherit;
+  text-decoration: underline;
+}
 
 [x-cloak] {
   display: none !important;

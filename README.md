@@ -8,7 +8,7 @@ This is a **prototype**, shared to get feedback on the experience. It runs at **
 
 ### As the organiser
 
-1. Add the connector to your assistant. In the Claude app: **Settings → Connectors → Add custom connector**, then paste `https://dedham-oq2p.onrender.com/mcp`.
+1. Add Dedham to your assistant. The easiest way is the **Add Dedham to your assistant** button on [the home page](https://dedham-oq2p.onrender.com): it shows the steps for Claude, ChatGPT, Claude Code, Cursor, VS Code and more. Or do it by hand in your favorite agent. For example, in the Claude app go to **Settings → Connectors → Add custom connector** and paste `https://dedham-oq2p.onrender.com/mcp`.
 2. Ask for a meetup in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_ or _"Set up breakfast with Efe on Friday at 8"_. If you say what kind of place you want, the assistant passes it along.
 3. Share the link it gives you in your group chat.
 4. Open the link yourself, tap your name and add where you're starting from. If you'd rather tell the assistant your starting point, that works too, but then your name can't be tapped on the page, so you'd manage the meetup only through the assistant.

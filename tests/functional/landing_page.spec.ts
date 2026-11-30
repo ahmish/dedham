@@ -13,6 +13,7 @@ test.group('Landing page', () => {
     assert.include(html, 'Find a fair place to meet')
     assert.include(html, 'How it works')
     assert.include(html, 'Early prototype')
+    assert.include(html, 'href="https://github.com/ahmish/dedham"')
   })
 
   test('step 1 has an install button that adds Dedham to any assistant', async ({ assert }) => {
