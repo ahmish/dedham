@@ -371,6 +371,8 @@ test.group('Proposing a place | a venue preference', (group) => {
     const body = await getMeetup(meetup)
     assert.isNull(body.meetup.venue_preference)
     assert.isNull(body.proposal.matches_preference)
+    const page = await pageAs(client, meetup, 'Sara Khan')
+    assert.notInclude(page.text(), 'Looking for')
   })
 })
 

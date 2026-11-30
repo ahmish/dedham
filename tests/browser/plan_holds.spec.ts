@@ -102,4 +102,28 @@ test.group('The plan holds in the browser', (group) => {
     await ahmed.getByText('This meetup was cancelled.').waitFor()
     assert.equal(await ahmed.locator('[data-phase-label]').textContent(), 'Cancelled')
   })
+
+  test('an open page shows "Looking for" only while there is a preference', async ({
+    browser,
+    assert,
+  }) => {
+    const meetup = await createMeetup({
+      intent: 'dinner',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      time: { timezone: 'America/New_York', start: '2027-12-07T19:00:00-05:00' },
+    })
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto(`${baseUrl}/m/${meetup.linkToken}`)
+    const label = page.locator('[data-preference-label]')
+    assert.isFalse(await label.isVisible(), 'no preference: nothing shown')
+
+    await callTool('update_meetup', { meetup_id: meetup.id, venue_preference: 'Italian' })
+    await page.getByText('Looking for: Italian').waitFor({ timeout: 10_000 })
+
+    await callTool('update_meetup', { meetup_id: meetup.id, venue_preference: null })
+    await label.waitFor({ state: 'hidden', timeout: 10_000 })
+    assert.equal(await label.textContent(), '')
+  })
 })

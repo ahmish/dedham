@@ -376,7 +376,7 @@ test.group('The plan holds | a venue preference given later', (group) => {
     assert.equal(body.meetup.phase, 'proposed', 'a confirmed meetup goes back to agreeing')
     assert.isTrue(body.proposal.matches_preference)
     assert.include(body.proposal.venue.name, 'Coffee')
-    assert.include(body.summary, 'Now looking for: Coffee.')
+    assert.include(body.summary, 'Looking for: Coffee.')
     for (const venue of await venuesOf(meetup)) assert.include(venue.name, 'Coffee')
   })
 
@@ -387,9 +387,28 @@ test.group('The plan holds | a venue preference given later', (group) => {
     const { body } = await updateMeetup({ meetup_id: meetup.id, venue_preference: null })
     assert.isNull(body.meetup.venue_preference)
     assert.isNull(body.proposal.matches_preference)
-    assert.include(body.summary, 'No longer looking for any kind of place in particular.')
+    assert.notInclude(body.summary, 'Looking for')
     const venues = await venuesOf(meetup)
     assert.isAbove(venues.length, 3)
+  })
+
+  test('the page says nothing without a preference, "Looking for" with one, and nothing once cleared', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    const looking = async () => {
+      const page = await pageAs(client, meetup, 'Sara Khan')
+      return page.match(/Looking for[^<]*/)?.[0] ?? null
+    }
+
+    assert.isNull(await looking(), 'no preference: no message')
+
+    await updateMeetup({ meetup_id: meetup.id, venue_preference: 'Coffee' })
+    assert.equal(await looking(), 'Looking for: Coffee')
+
+    await updateMeetup({ meetup_id: meetup.id, venue_preference: null })
+    assert.isNull(await looking(), 'cleared: no message again')
   })
 
   test('before everyone is in, it is only kept for the search to come', async ({ assert }) => {

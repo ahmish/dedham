@@ -326,6 +326,11 @@ async function swapPeople(url, init = {}, { closing = false } = {}) {
   if (marker?.phase && label) label.textContent = marker.phase
   const time = document.querySelector('[data-time-label]')
   if (marker?.time && time) time.textContent = marker.time
+  const preference = document.querySelector('[data-preference-label]')
+  if (marker && preference) {
+    preference.textContent = marker.preference ? `Looking for: ${marker.preference}` : ''
+    preference.hidden = !marker.preference
+  }
 
   // Rows that were open stay open; a row that just appeared slides open.
   for (const drawer of container.querySelectorAll('.meetup__drawer')) {

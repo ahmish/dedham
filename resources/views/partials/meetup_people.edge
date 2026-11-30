@@ -14,7 +14,7 @@
   Votes on the place are shown with the place, not here.
 --}}
       {{-- Keeps the status and time at the top of the page in step when this section is swapped in. --}}
-      <span hidden data-phase="{{ phaseLabel }}" data-time="{{ view.meetup.time_label }}"></span>
+      <span hidden data-phase="{{ phaseLabel }}" data-time="{{ view.meetup.time_label }}" data-preference="{{ view.meetup.venue_preference ?? '' }}"></span>
       @if(notice)
         <p class="meetup__notice" role="status">{{ notice }}</p>
       @end

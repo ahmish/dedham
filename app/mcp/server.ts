@@ -273,11 +273,8 @@ export function buildMcpServer(): McpServer {
       if (newPreference) {
         await setVenuePreference(meetup, preference)
         meetup = (await findMeetupById(meetupId))!
-        done.push(
-          meetup.venuePreference
-            ? `Now looking for: ${meetup.venuePreference}.`
-            : 'No longer looking for any kind of place in particular.'
-        )
+        // Said only when there is one: no preference needs no message.
+        if (meetup.venuePreference) done.push(`Looking for: ${meetup.venuePreference}.`)
       }
       if (candidateId) {
         const next = await choosePlace(meetup, candidateId)

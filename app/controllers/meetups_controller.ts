@@ -162,6 +162,7 @@ function fingerprint(state: MeetupState, meetup: Meetup): string {
   return [
     state.meetup.phase,
     state.meetup.time_label,
+    state.meetup.venue_preference ?? '',
     state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
     ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
     forOrganiser,
