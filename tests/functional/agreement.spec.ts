@@ -8,7 +8,7 @@ import env from '#start/env'
 import Attendee from '#models/attendee'
 import Meetup from '#models/meetup'
 import { createMeetup } from '#services/meetup_service'
-import { FAIRNESS_SLACK_MINUTES } from '#services/agreement_service'
+import { FAIRNESS_SLACK_MINUTES, PREFERENCE_SLACK_MINUTES } from '#services/agreement_service'
 
 /**
  * Slice 4: agreeing on the place. Maps calls go to the fake provider, whose
@@ -442,6 +442,82 @@ test.group('Agreeing | the organiser decides', (group) => {
       ranks,
       [...ranks].sort((a, b) => a - b)
     )
+  })
+
+  /**
+   * Sara's longest trip to each place found: the fairest stays as it is,
+   * the others take `extra` minutes more than the fairest's longest trip.
+   * Every place is marked as matching the preference or not, as one search
+   * with or without the preference would leave them.
+   */
+  async function withTrips(
+    meetup: Meetup,
+    matchesPreference: boolean | null,
+    extraByRank: Record<number, number>
+  ) {
+    const loaded = await fresh(meetup)
+    const fairest = loaded.venueCandidates.find((c) => c.rank === 1)!
+    const fairestLongest = fairest.longestMinutes()
+    for (const candidate of loaded.venueCandidates) {
+      candidate.matchesPreference = matchesPreference
+      const extra = extraByRank[candidate.rank]
+      if (extra !== undefined) {
+        candidate.travelMinutes = {
+          ...(candidate.travelMinutes as Record<string, number>),
+          [person(meetup, 'Sara Khan').id]: fairestLongest + extra,
+        }
+      }
+      await candidate.save()
+    }
+    return loaded.venueCandidates
+  }
+
+  const offeredRanks = async (client: ApiClient, meetup: Meetup) => {
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const loaded = await fresh(meetup)
+    return host.proposal.alternatives.map(
+      (a: { candidate_id: string }) =>
+        loaded.venueCandidates.find((c) => c.id === a.candidate_id)!.rank
+    )
+  }
+
+  test('places matching the venue preference may run longer, so there is still a choice', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await withTrips(meetup, true, {
+      2: FAIRNESS_SLACK_MINUTES + 5,
+      3: PREFERENCE_SLACK_MINUTES,
+      4: PREFERENCE_SLACK_MINUTES + 1,
+    })
+
+    const ranks = await offeredRanks(client, meetup)
+
+    assert.include(ranks, 2, 'past the usual limit, within the preference limit')
+    assert.include(ranks, 3, 'exactly at the preference limit')
+    assert.notInclude(ranks, 4, 'past the preference limit')
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.include(host.actions, 'choose_place')
+    assert.include(
+      textOf(await pageAs(client, meetup, 'Ahmed Abdalla')),
+      'Offer another place instead'
+    )
+  })
+
+  test('without a matching preference, places keep the usual limit', async ({ client, assert }) => {
+    for (const matchesPreference of [null, false]) {
+      const meetup = await proposedMeetup(client)
+      await withTrips(meetup, matchesPreference, {
+        2: FAIRNESS_SLACK_MINUTES,
+        3: FAIRNESS_SLACK_MINUTES + 5,
+      })
+
+      const ranks = await offeredRanks(client, meetup)
+
+      assert.include(ranks, 2, `${matchesPreference}: at the usual limit`)
+      assert.notInclude(ranks, 3, `${matchesPreference}: past the usual limit`)
+    }
   })
 
   test('offering another place puts it on offer and everyone votes again', async ({

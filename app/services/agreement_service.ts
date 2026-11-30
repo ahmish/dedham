@@ -30,6 +30,15 @@ export const COMMENT_MAX_LENGTH = 500
  */
 export const FAIRNESS_SLACK_MINUTES = 15
 
+/**
+ * The same limit for places that match the organiser's venue preference.
+ * A preference narrows the search, so few matching places fall within
+ * the usual limit and the organiser would have nothing else to offer;
+ * matching places may run longer. Guests' suggestions and places that
+ * don't match keep FAIRNESS_SLACK_MINUTES.
+ */
+export const PREFERENCE_SLACK_MINUTES = 30
+
 /** A vote as it counts: the organiser counts as up until they say otherwise (Decision 1). */
 export function voteOf(attendee: Attendee): Vote | null {
   const given = (attendee.vote as Vote | null) ?? null
@@ -55,13 +64,21 @@ function fairestFound(meetup: Meetup): VenueCandidate | null {
   )
 }
 
+/** How much longer than the fairest place's longest trip this place's may be. */
+export function fairnessSlackFor(candidate: VenueCandidate): number {
+  const matchesPreference = candidate.suggestedBy === null && candidate.matchesPreference === true
+  return matchesPreference ? PREFERENCE_SLACK_MINUTES : FAIRNESS_SLACK_MINUTES
+}
+
 /**
- * Whether nobody's trip to this place is more than FAIRNESS_SLACK_MINUTES
- * longer than the longest trip to the fairest place found.
+ * Whether nobody's trip to this place is more than its slack (see
+ * fairnessSlackFor) longer than the longest trip to the fairest place found.
  */
 export function isWithinFairness(meetup: Meetup, candidate: VenueCandidate): boolean {
   const fairest = fairestFound(meetup)
-  return !fairest || candidate.longestMinutes() <= fairest.longestMinutes() + FAIRNESS_SLACK_MINUTES
+  return (
+    !fairest || candidate.longestMinutes() <= fairest.longestMinutes() + fairnessSlackFor(candidate)
+  )
 }
 
 /**
