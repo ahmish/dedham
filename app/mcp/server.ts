@@ -126,7 +126,9 @@ export function buildMcpServer(): McpServer {
         'Use it whenever they want to meet up, get together or catch up with someone, even if they only say ' +
         '"let\'s meet" or "find somewhere between us". ' +
         'Returns a shared link; give it to the organiser to post in their chat with the invitees. ' +
-        'The service later proposes a fair place once everyone has said where they are coming from.',
+        'The service later proposes a fair place once everyone has said where they are coming from. ' +
+        'If they say what kind of place they want (Italian, spicy food, somewhere quiet), pass it as ' +
+        'venue_preference.',
       inputSchema: {
         intent: z
           .enum(INTENTS)

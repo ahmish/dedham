@@ -184,6 +184,8 @@ test.group('create_meetup', (group) => {
     const create = tools.find((tool) => tool.name === 'create_meetup')!
     const properties = create.inputSchema.properties as Record<string, unknown>
     assert.property(properties, 'venue_preference')
+    // The description points assistants at it, not only the schema.
+    assert.include(create.description, 'pass it as venue_preference')
     assert.notInclude(create.inputSchema.required ?? [], 'venue_preference')
   })
 
