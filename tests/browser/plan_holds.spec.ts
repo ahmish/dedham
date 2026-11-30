@@ -68,4 +68,38 @@ test.group('The plan holds in the browser', (group) => {
     await sara.getByText('This meetup was cancelled.').waitFor({ timeout: 10_000 })
     assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Cancelled')
   })
+
+  test('the organiser moves the meetup, then cancels it, from the page', async ({
+    browser,
+    assert,
+  }) => {
+    const meetup = await createMeetup({
+      intent: 'coffee',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      time: { timezone: 'America/New_York', start: '2027-12-07T16:00:00-05:00' },
+    })
+    const context = await browser.newContext()
+    const ahmed = await context.newPage()
+    await ahmed.goto(`${baseUrl}/m/${meetup.linkToken}`)
+    await ahmed.getByRole('button', { name: "I'm Ahmed Abdalla" }).click()
+    await ahmed.getByRole('combobox', { name: 'Where are you coming from?' }).fill('North')
+    await ahmed.getByRole('option').filter({ hasText: 'North Attleboro' }).first().click()
+    await ahmed.getByRole('button', { name: 'Save' }).click()
+    await ahmed.locator('.meetup__coming-from').waitFor()
+
+    await ahmed.getByText('Change the plan').click()
+    await ahmed.getByLabel('Start').fill('2027-12-07T17:00')
+    await ahmed.getByRole('button', { name: 'Save the new time' }).click()
+    await ahmed
+      .locator('[data-time-label]', { hasText: 'Tue 7 Dec, 5pm Eastern' })
+      .waitFor({ timeout: 10_000 })
+    // The panel stays open after the page section is swapped in.
+    assert.isTrue(await ahmed.getByRole('button', { name: 'Cancel the meetup' }).isVisible())
+
+    ahmed.once('dialog', (dialog) => dialog.accept())
+    await ahmed.getByRole('button', { name: 'Cancel the meetup' }).click()
+    await ahmed.getByText('This meetup was cancelled.').waitFor()
+    assert.equal(await ahmed.locator('[data-phase-label]').textContent(), 'Cancelled')
+  })
 })

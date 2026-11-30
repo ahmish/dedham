@@ -1190,6 +1190,43 @@ input {
 .meetup__venue-address a {
   color: inherit;
 }
+.meetup__host {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.meetup__host summary {
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.meetup__host-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+.meetup__host-field {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.meetup__host-choice {
+  display: flex;
+  gap: 16px;
+}
+.meetup__host-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.meetup__host-form .btn {
+  justify-self: start;
+}
+.meetup__host-cancel {
+  margin-top: 12px;
+}
 .meetup__error {
   margin: 0;
   color: #b42318;

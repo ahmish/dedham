@@ -245,3 +245,87 @@ test.group('The plan holds | on the day and after', (group) => {
     assert.equal(sara.meetup.phase, 'proposed')
   })
 })
+
+test.group('The plan holds | the organiser on the page', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+
+  test('only the organiser gets "Change the plan", pre-filled with the current time', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    const host = await pageAs(client, meetup, 'Ahmed Abdalla')
+    assert.include(host, 'Change the plan')
+    assert.include(host, 'value="2027-12-07T16:00"')
+    assert.include(host, 'New time (America/New_York)')
+    assert.notInclude(await pageAs(client, meetup, 'Sara Khan'), 'Change the plan')
+  })
+
+  test('a new agreed time keeps the place and asks everyone to vote again', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await post(client, meetup, 'Sara Khan', 'vote', { vote: 'up' })
+
+    const response = await post(client, meetup, 'Ahmed Abdalla', 'time', {
+      mode: 'start',
+      start: '2027-12-07T17:00',
+    })
+    response.assertFlashMessage(
+      'notice',
+      'Moved to Tue 7 Dec, 5pm Eastern. Everyone can vote on the place again.'
+    )
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.equal(sara.meetup.time_label, 'Tue 7 Dec, 5pm Eastern')
+    assert.isNull(sara.viewer.vote)
+  })
+
+  test('a rough window works too, and a backwards one is refused', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    const backwards = await post(client, meetup, 'Ahmed Abdalla', 'time', {
+      mode: 'window',
+      window_earliest: '2027-12-07T18:00',
+      window_latest: '2027-12-07T17:00',
+    })
+    backwards.assertFlashMessage(
+      'notice',
+      'Pick when the window starts and ends, with the end after the start.'
+    )
+
+    await post(client, meetup, 'Ahmed Abdalla', 'time', {
+      mode: 'window',
+      window_earliest: '2027-12-07T17:00',
+      window_latest: '2027-12-07T19:00',
+    })
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    assert.equal(host.meetup.time_label, 'Tue 7 Dec, between 5pm and 7pm Eastern')
+  })
+
+  test('cancelling from the page tells everyone, and the panel goes', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await post(client, meetup, 'Ahmed Abdalla', 'cancel')
+
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.equal(sara.meetup.phase, 'cancelled')
+    const host = await pageAs(client, meetup, 'Ahmed Abdalla')
+    assert.include(host, 'This meetup was cancelled.')
+    assert.notInclude(host, 'Change the plan')
+  })
+
+  test('a guest can neither move nor cancel it', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    const moved = await post(client, meetup, 'Sara Khan', 'time', {
+      mode: 'start',
+      start: '2027-12-07T17:00',
+    })
+    moved.assertStatus(403)
+    const cancelled = await post(client, meetup, 'Sara Khan', 'cancel')
+    cancelled.assertStatus(403)
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.equal(sara.meetup.phase, 'proposed')
+  })
+})

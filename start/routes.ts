@@ -52,6 +52,8 @@ router
     router.post('/rsvp', [controllers.Meetups, 'rsvp']).as('rsvp')
     router.post('/choose', [controllers.Meetups, 'choose']).as('choose')
     router.post('/confirm', [controllers.Meetups, 'confirm']).as('confirm')
+    router.post('/time', [controllers.Meetups, 'changeTime']).as('change_time')
+    router.post('/cancel', [controllers.Meetups, 'cancel']).as('cancel')
   })
   .prefix('/m/:token')
   .as('meetups')

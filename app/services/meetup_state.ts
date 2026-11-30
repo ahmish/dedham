@@ -56,6 +56,8 @@ export type Action =
   | 'vote_up'
   | 'vote_down'
   | 'choose_place'
+  | 'change_time'
+  | 'cancel'
   | 'confirm'
 
 /**
@@ -300,6 +302,8 @@ function actionsFor(
       if (alternatives(meetup).length > 0) actions.push('choose_place')
     }
   }
+  // The organiser can move or call off the meetup from the page, as with update_meetup.
+  if (viewer.role === 'organiser') actions.push('change_time', 'cancel')
   return actions
 }
 

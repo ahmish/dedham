@@ -4,7 +4,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import type Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
-import { joinNames } from '#services/meetup_text'
+import { joinNames, timeLabel } from '#services/meetup_text'
 import {
   claimAttendee,
   firstName,
@@ -12,6 +12,8 @@ import {
   releaseAttendee,
   findMeetupByToken,
   proposeAgain,
+  cancelMeetup,
+  changeTime,
   setRsvp,
   setStartingPoint,
   startingPointWords,
@@ -26,7 +28,8 @@ import {
   vote,
   VOTES,
 } from '#services/agreement_service'
-import { searchArea } from '#services/proposal_service'
+import { isOver, proposedTime, searchArea } from '#services/proposal_service'
+import { DateTime } from 'luxon'
 import { geo } from '#services/geo/index'
 import { GeoUnavailableError } from '#services/geo/types'
 
@@ -41,6 +44,15 @@ const voteValidator = vine.compile(
     place_id: vine.string().maxLength(300).optional(),
     place_name: vine.string().trim().maxLength(200).optional(),
     session_token: vine.string().maxLength(64).optional(),
+  })
+)
+const changeTimeValidator = vine.compile(
+  vine.object({
+    mode: vine.enum(['start', 'window'] as const),
+    // datetime-local values ("2026-12-01T17:00"), in the meetup's time zone.
+    start: vine.string().maxLength(32).optional(),
+    window_earliest: vine.string().maxLength(32).optional(),
+    window_latest: vine.string().maxLength(32).optional(),
   })
 )
 const chooseValidator = vine.compile(vine.object({ candidate_id: vine.string().uuid() }))
@@ -106,6 +118,20 @@ interface PageState {
   notice?: string
 }
 
+/** The meetup's time as datetime-local values, for the organiser's form. */
+function hostTimeFields(meetup: Meetup) {
+  const local = (time: DateTime | null) =>
+    time ? time.setZone(meetup.timezone).toFormat("yyyy-MM-dd'T'HH:mm") : ''
+  const start = proposedTime(meetup)
+  return {
+    mode: meetup.windowStart ? 'window' : 'start',
+    start: local(meetup.startAt ?? start),
+    windowEarliest: local(meetup.windowStart ?? start),
+    windowLatest: local(meetup.windowEnd ?? start?.plus({ hours: 2 }) ?? null),
+    timezone: meetup.timezone,
+  }
+}
+
 /** The status at the top of the page. */
 const PHASE_LABELS: Record<Phase, string> = {
   gathering: 'Planning',
@@ -168,6 +194,8 @@ function pageData(meetup: Meetup, { me, change, geoError, claimError, notice }: 
       // Pre-fills the form when changing a saved starting point.
       savedPlace: me.originLabel,
     },
+    // Pre-fills the organiser's "Change the plan" form, in the meetup's time zone.
+    hostTime: hostTimeFields(meetup),
     editing:
       state.actions.includes('set_starting_point') ||
       (Boolean(change) && state.actions.includes('change_starting_point')),
@@ -431,6 +459,53 @@ export default class MeetupsController {
 
     const { rsvp } = await ctx.request.validateUsing(rsvpValidator)
     await setRsvp(meetup, me, rsvp === 'yes')
+    return answer(ctx, meetup, { me })
+  }
+
+  /** The organiser moves the meetup from the page, as update_meetup does. */
+  async changeTime(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me || me.role !== 'organiser') return ctx.response.forbidden()
+    if (isOver(meetup)) return answer(ctx, meetup, { me })
+
+    const input = await ctx.request.validateUsing(changeTimeValidator)
+    const zoned = (local?: string) => {
+      const time = local ? DateTime.fromISO(local, { zone: meetup.timezone }) : null
+      return time?.isValid ? time : null
+    }
+    const start = zoned(input.start)
+    const earliest = zoned(input.window_earliest)
+    const latest = zoned(input.window_latest)
+    if (input.mode === 'start' ? !start : !earliest || !latest || latest <= earliest) {
+      return answer(ctx, meetup, {
+        me,
+        notice:
+          input.mode === 'start'
+            ? 'Pick the new time.'
+            : 'Pick when the window starts and ends, with the end after the start.',
+      })
+    }
+
+    await changeTime(meetup, {
+      timezone: meetup.timezone,
+      ...(input.mode === 'start'
+        ? { start: start!.toISO()! }
+        : { window: { earliest: earliest!.toISO()!, latest: latest!.toISO()! } }),
+    })
+    const moved = (await findMeetupByToken(meetup.linkToken))!
+    const place = selectedVenue(moved) ? ' Everyone can vote on the place again.' : ''
+    return answer(ctx, moved, { me, notice: `Moved to ${timeLabel(moved)}.${place}` })
+  }
+
+  /** The organiser calls the meetup off from the page. */
+  async cancel(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    if (!meetup) return ctx.response.notFound()
+    const me = currentAttendee(ctx, meetup)
+    if (!me || me.role !== 'organiser') return ctx.response.forbidden()
+    if (!isOver(meetup)) await cancelMeetup(meetup)
     return answer(ctx, meetup, { me })
   }
 

@@ -291,6 +291,8 @@ async function swapPeople(url, init = {}, { closing = false } = {}) {
   const openBefore = new Set(
     [...container.querySelectorAll('.meetup__drawer.is-open')].map((d) => d.dataset.row)
   )
+  // Panels the viewer opened (details with an id) stay open after the swap.
+  const detailsOpen = new Set([...container.querySelectorAll('details[id][open]')].map((d) => d.id))
   if (closing) {
     container.querySelectorAll('.meetup__drawer').forEach((d) => d.classList.remove('is-open'))
   }
@@ -316,6 +318,7 @@ async function swapPeople(url, init = {}, { closing = false } = {}) {
 
   container.innerHTML = await response.text()
   container.removeAttribute('aria-busy')
+  for (const id of detailsOpen) container.querySelector(`details#${id}`)?.setAttribute('open', '')
 
   // The status and time at the top of the page sit outside this section.
   const marker = container.querySelector('[data-phase]')?.dataset
