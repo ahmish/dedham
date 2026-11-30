@@ -41,7 +41,7 @@ test.group('Tool explorer', (group) => {
     const response = await client.get(explorerUrl)
     response.assertStatus(200)
     const page = textOf(response)
-    for (const name of ['create_meetup', 'get_meetup', 'respond_to_proposal']) {
+    for (const name of ['create_meetup', 'get_meetup', 'update_meetup', 'delete_meetup']) {
       assert.include(page, `?tool=${name}`)
     }
     // create_meetup is first: its example is ready to run, and its schema is shown.

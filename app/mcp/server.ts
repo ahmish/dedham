@@ -111,8 +111,8 @@ export function buildMcpServer(): McpServer {
         'and especially when they need a time or a fair place that suits everyone. ' +
         'It returns a link they share with the people invited; the service then gathers where everyone is coming from ' +
         'and proposes a place. Use get_meetup to check on a meetup you created, including what people ' +
-        'said about the proposed place, respond_to_proposal when the organiser decides to confirm ' +
-        'it or offer another place, and update_meetup when they want to change the time or cancel.',
+        'said about the proposed place; update_meetup when the organiser wants to confirm the place, ' +
+        'offer another or change the time; and delete_meetup to cancel it.',
     }
   )
 
@@ -214,88 +214,96 @@ export function buildMcpServer(): McpServer {
   )
 
   server.registerTool(
-    'respond_to_proposal',
+    'update_meetup',
     {
-      title: 'Respond to the proposed place',
+      title: 'Update a meetup',
       description:
-        "Act on the proposed place for the organiser, after reading get_meetup's proposal.feedback " +
-        "(each person's thumbs up or down, and what they said on a thumbs down): 'confirm' keeps it " +
-        "and confirms it for everyone; 'choose_place' offers another place instead, given as " +
-        'candidate_id from proposal.alternatives (fairest first; all stay fair for everyone) or from ' +
-        "a guest's proposal.feedback[].suggestion (the place they suggested; check within_fairness " +
-        'and reachable), and everyone votes again. Nothing changes unless the organiser decides; only do what they asked. ' +
+        'Change a meetup for the organiser; only what they asked for. Give one or more of: ' +
+        "selected_candidate_id, to offer another place: one from get_meetup's proposal.alternatives " +
+        "(fairest first; all stay fair for everyone) or a guest's proposal.feedback[].suggestion (check " +
+        'within_fairness and reachable), and everyone votes again; time, the new agreed start or ' +
+        'window as for create_meetup (the place stays, and everyone votes again); confirmed: true, to ' +
+        "confirm the place on offer for everyone (read proposal.feedback first: each guest's thumbs " +
+        'up or down and what they said). Applied in that order. To cancel, use delete_meetup. ' +
         'Returns the meetup as get_meetup does.',
       inputSchema: {
         meetup_id: z.string().max(64),
-        response: z.enum(['confirm', 'choose_place']),
-        candidate_id: z.string().max(64).optional(),
+        selected_candidate_id: z.string().max(64).optional(),
+        time: time.optional(),
+        confirmed: z.literal(true).optional(),
       },
     },
-    async ({ meetup_id: meetupId, response, candidate_id: candidateId }) => {
-      const meetup = await findMeetupById(meetupId)
-      if (!meetup) return failure('not_found', 'No meetup with that id.')
-      const before = organiserState(meetup)
-      if (!before.proposal || before.meetup.phase !== 'proposed') {
-        return failure('no_proposal', `There's no place to answer yet. ${before.summary}`)
-      }
-
-      if (response === 'confirm') {
-        await confirm(meetup)
-        return result(organiserState((await findMeetupById(meetupId))!))
-      }
-      const next = candidateId ? await choosePlace(meetup, candidateId) : null
-      if (!next) {
+    async ({
+      meetup_id: meetupId,
+      selected_candidate_id: candidateId,
+      time: newTime,
+      confirmed,
+    }) => {
+      if (!candidateId && !newTime && !confirmed) {
         return failure(
-          'not_an_alternative',
-          'candidate_id must be one of proposal.alternatives from get_meetup.'
+          'invalid_input',
+          'Give at least one of selected_candidate_id, time or confirmed.'
         )
       }
-      return result(organiserState((await findMeetupById(meetupId))!))
+      let meetup = await findMeetupById(meetupId)
+      if (!meetup) return failure('not_found', 'No meetup with that id.')
+      const before = organiserState(meetup)
+      const refused = overRefusal(before)
+      if (refused) return refused
+      if ((candidateId || confirmed) && !before.proposal) {
+        return failure('no_proposal', `There's no place on offer yet. ${before.summary}`)
+      }
+
+      const done: string[] = []
+      if (candidateId) {
+        const next = await choosePlace(meetup, candidateId)
+        if (!next) {
+          return failure(
+            'not_an_alternative',
+            'selected_candidate_id must come from proposal.alternatives or a proposal.feedback suggestion.'
+          )
+        }
+        done.push(`Everyone can now vote on ${next.name}.`)
+        meetup = (await findMeetupById(meetupId))!
+      }
+      if (newTime) {
+        await changeTime(meetup, newTime)
+        meetup = (await findMeetupById(meetupId))!
+        const state = organiserState(meetup)
+        done.push(
+          `Moved to ${state.meetup.time_label}.` +
+            (state.proposal && !candidateId
+              ? ` Everyone has been asked to vote on ${state.proposal.venue.name} again.`
+              : '')
+        )
+      }
+      if (confirmed) {
+        await confirm(meetup)
+        meetup = (await findMeetupById(meetupId))!
+      }
+      const after = organiserState(meetup)
+      return result({ ...after, summary: [...done, after.summary].join(' ') })
     }
   )
 
   server.registerTool(
-    'update_meetup',
+    'delete_meetup',
     {
-      title: 'Change or cancel a meetup',
+      title: 'Cancel a meetup',
       description:
-        "Change a meetup's time, or cancel it, for the organiser; only when they ask. Give either time " +
-        '(the new agreed start or window, as for create_meetup) or cancel: true. A new time keeps the ' +
-        'place on offer (or the confirmed one) and asks everyone to vote on it again. Cancelling tells ' +
-        'everyone on the shared page and cannot be undone. Returns the meetup as get_meetup does.',
-      inputSchema: {
-        meetup_id: z.string().max(64),
-        time: time.optional(),
-        cancel: z.literal(true).optional(),
-      },
+        "Cancel a meetup for the organiser; only when they ask. Everyone's shared page then says it " +
+        'was cancelled, and it cannot be undone. get_meetup still returns it, as cancelled. ' +
+        'Returns the meetup as get_meetup does.',
+      inputSchema: { meetup_id: z.string().max(64) },
+      annotations: { destructiveHint: true },
     },
-    async ({ meetup_id: meetupId, time: newTime, cancel }) => {
-      if (Boolean(newTime) === Boolean(cancel)) {
-        return failure('invalid_input', 'Give either time or cancel: true.')
-      }
+    async ({ meetup_id: meetupId }) => {
       const meetup = await findMeetupById(meetupId)
       if (!meetup) return failure('not_found', 'No meetup with that id.')
-      const before = organiserState(meetup)
-      if (before.meetup.phase === 'cancelled') {
-        return failure('cancelled', `${before.meetup.title} was already cancelled.`)
-      }
-      if (before.meetup.phase === 'ended') {
-        return failure('ended', `${before.meetup.title} has already happened.`)
-      }
-
-      if (cancel) {
-        await cancelMeetup(meetup)
-        return result(organiserState((await findMeetupById(meetupId))!))
-      }
-      await changeTime(meetup, newTime!)
-      const after = organiserState((await findMeetupById(meetupId))!)
-      const place = after.proposal
-        ? ` Everyone has been asked to vote on ${after.proposal.venue.name} again.`
-        : ''
-      return result({
-        ...after,
-        summary: `Moved to ${after.meetup.time_label}.${place} ${after.summary}`,
-      })
+      const refused = overRefusal(organiserState(meetup))
+      if (refused) return refused
+      await cancelMeetup(meetup)
+      return result(organiserState((await findMeetupById(meetupId))!))
     }
   )
 
@@ -307,6 +315,17 @@ export function buildMcpServer(): McpServer {
  * assistant, so their own starting point and trip are theirs to see, and
  * nobody else's are.
  */
+/** A cancelled or ended meetup can't be changed any more. */
+function overRefusal(state: ReturnType<typeof organiserState>): CallToolResult | null {
+  if (state.meetup.phase === 'cancelled') {
+    return failure('cancelled', `${state.meetup.title} was already cancelled.`)
+  }
+  if (state.meetup.phase === 'ended') {
+    return failure('ended', `${state.meetup.title} has already happened.`)
+  }
+  return null
+}
+
 function organiserState(meetup: Meetup) {
   const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser') ?? null
   return meetupState(meetup, organiser)

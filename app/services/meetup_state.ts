@@ -182,7 +182,8 @@ export interface MeetupState {
           vote: Vote | null
           comment: string | null
           /**
-           * The place they suggested instead, to offer with choose_place:
+           * The place they suggested instead, to offer with update_meetup
+           * (selected_candidate_id):
            * whether it stays within the fairness limit, and whether
            * everyone coming can get there at all (it can't be offered if not).
            */
@@ -191,7 +192,7 @@ export interface MeetupState {
       | null
     /**
      * For the organiser only (empty for anyone else): the other places
-     * they can offer instead, fairest first (choose_place).
+     * they can offer instead, fairest first (update_meetup selected_candidate_id).
      */
     alternatives: VenueJson[]
   } | null

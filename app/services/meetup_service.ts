@@ -260,10 +260,12 @@ export async function changeTime(meetup: Meetup, time: MeetupTime): Promise<void
     })
     await meetup.save()
     await clearVotes(meetup.id, trx)
-    await VenueCandidate.query({ client: trx })
+    // Suggestions go with the votes; the place on offer stays, even if it was one.
+    const suggestions = VenueCandidate.query({ client: trx })
       .where('meetup_id', meetup.id)
       .whereNotNull('suggested_by')
-      .delete()
+    if (meetup.selectedCandidateId) suggestions.whereNot('id', meetup.selectedCandidateId)
+    await suggestions.delete()
   })
 }
 

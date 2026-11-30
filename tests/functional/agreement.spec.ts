@@ -585,6 +585,24 @@ test.group('Agreeing | a guest suggests a place', (group) => {
     assert.notEqual(await status(), before)
   })
 
+  test("a guest's suggestion on offer stays when the organiser moves the time", async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    await suggestAt(client, meetup, 'Dev Patel', 42.1, -71.3)
+    const host = await stateAs(client, meetup, 'Ahmed Abdalla')
+    const offered = suggestionOf(host, 'Dev')
+    await post(client, meetup, 'Ahmed Abdalla', 'choose', { candidate_id: offered.candidate_id })
+
+    await post(client, meetup, 'Ahmed Abdalla', 'time', {
+      mode: 'start',
+      start: '2026-12-01T17:00',
+    })
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    assert.equal(sara.proposal.venue.candidate_id, offered.candidate_id)
+  })
+
   test("a thumbs up drops the guest's suggestion", async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
     await suggest(client, meetup, 'Dev Patel', 'Lantern')
@@ -668,8 +686,8 @@ test.group('Agreeing | the organiser', (group) => {
     const mcp = await assistant()
     const result = body(
       await mcp.callTool({
-        name: 'respond_to_proposal',
-        arguments: { meetup_id: meetup.id, response: 'confirm' },
+        name: 'update_meetup',
+        arguments: { meetup_id: meetup.id, confirmed: true },
       })
     )
     await mcp.close()
@@ -697,17 +715,18 @@ test.group('Agreeing | the organiser', (group) => {
 
     const result = body(
       await mcp.callTool({
-        name: 'respond_to_proposal',
-        arguments: { meetup_id: meetup.id, response: 'choose_place', candidate_id: pick },
+        name: 'update_meetup',
+        arguments: { meetup_id: meetup.id, selected_candidate_id: pick },
       })
     )
     const refused = await mcp.callTool({
-      name: 'respond_to_proposal',
-      arguments: { meetup_id: meetup.id, response: 'choose_place' },
+      name: 'update_meetup',
+      arguments: { meetup_id: meetup.id, selected_candidate_id: 'not-a-place' },
     })
     await mcp.close()
 
     assert.equal(result.proposal.venue.candidate_id, pick)
+    assert.include(result.summary, `Everyone can now vote on ${result.proposal.venue.name}.`)
     assert.deepEqual(result.proposal.awaiting, ['Sara', 'Dev'])
     assert.isTrue(refused.isError)
     assert.equal(body(refused).code, 'not_an_alternative')
@@ -722,8 +741,8 @@ test.group('Agreeing | the organiser', (group) => {
     })
     const mcp = await assistant()
     const result = await mcp.callTool({
-      name: 'respond_to_proposal',
-      arguments: { meetup_id: meetup.id, response: 'confirm' },
+      name: 'update_meetup',
+      arguments: { meetup_id: meetup.id, confirmed: true },
     })
     await mcp.close()
 

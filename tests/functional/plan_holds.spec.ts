@@ -81,17 +81,20 @@ async function pageAs(client: ApiClient, meetup: Meetup, as: string) {
   return textOf(response)
 }
 
-async function updateMeetup(args: Record<string, unknown>) {
+async function callTool(name: string, args: Record<string, unknown>) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
   const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp/test-mcp-secret`
   await assistant.connect(new StreamableHTTPClientTransport(new URL(url)))
-  const result = await assistant.callTool({ name: 'update_meetup', arguments: args })
+  const result = await assistant.callTool({ name, arguments: args })
   await assistant.close()
   return {
     isError: Boolean(result.isError),
     body: JSON.parse((result.content as { text: string }[])[0].text),
   }
 }
+
+const updateMeetup = (args: Record<string, unknown>) => callTool('update_meetup', args)
+const deleteMeetup = (meetupId: string) => callTool('delete_meetup', { meetup_id: meetupId })
 
 const at5pm = { timezone: 'America/New_York', start: '2027-12-07T17:00:00-05:00' }
 
@@ -155,13 +158,24 @@ test.group('The plan holds | moving it', (group) => {
     assert.notInclude(body.summary, 'vote on')
   })
 
-  test('needs exactly one of a time or cancel', async ({ client, assert }) => {
+  test('needs at least one change', async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
-    const neither = await updateMeetup({ meetup_id: meetup.id })
-    assert.isTrue(neither.isError)
-    assert.equal(neither.body.code, 'invalid_input')
-    const both = await updateMeetup({ meetup_id: meetup.id, time: at5pm, cancel: true })
-    assert.isTrue(both.isError)
+    const nothing = await updateMeetup({ meetup_id: meetup.id })
+    assert.isTrue(nothing.isError)
+    assert.equal(nothing.body.code, 'invalid_input')
+  })
+
+  test('moves and confirms in one call', async ({ client, assert }) => {
+    const meetup = await proposedMeetup(client)
+    const { isError, body } = await updateMeetup({
+      meetup_id: meetup.id,
+      time: at5pm,
+      confirmed: true,
+    })
+    assert.isFalse(isError)
+    assert.equal(body.meetup.phase, 'confirmed')
+    assert.equal(body.meetup.time_label, 'Tue 7 Dec, 5pm Eastern')
+    assert.include(body.summary, 'Moved to Tue 7 Dec, 5pm Eastern.')
   })
 })
 
@@ -171,7 +185,7 @@ test.group('The plan holds | cancelling', (group) => {
   test('the page says it was cancelled and offers nothing more', async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
 
-    const { body } = await updateMeetup({ meetup_id: meetup.id, cancel: true })
+    const { body } = await deleteMeetup(meetup.id)
 
     assert.equal(body.meetup.phase, 'cancelled')
     assert.isNull(body.proposal)
@@ -189,13 +203,16 @@ test.group('The plan holds | cancelling', (group) => {
     assert.isNull(saved.vote)
   })
 
-  test('a cancelled meetup cannot be moved or cancelled again', async ({ client, assert }) => {
+  test('a cancelled meetup cannot be updated or cancelled again', async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
-    await updateMeetup({ meetup_id: meetup.id, cancel: true })
+    await deleteMeetup(meetup.id)
 
     const moved = await updateMeetup({ meetup_id: meetup.id, time: at5pm })
     assert.isTrue(moved.isError)
     assert.equal(moved.body.code, 'cancelled')
+    const again = await deleteMeetup(meetup.id)
+    assert.isTrue(again.isError)
+    assert.equal(again.body.code, 'cancelled')
   })
 })
 

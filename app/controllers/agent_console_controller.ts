@@ -59,13 +59,13 @@ function exampleFor(tool: ToolInfo, meetupId: string): unknown {
       }
     case 'get_meetup':
       return { meetup_id: id }
-    case 'respond_to_proposal':
-      return { meetup_id: id, response: 'confirm' }
     case 'update_meetup':
       return {
         meetup_id: id,
         time: { timezone: 'America/New_York', start: nextTuesdayAt(17) },
       }
+    case 'delete_meetup':
+      return { meetup_id: id }
     default:
       return fromSchema(tool.inputSchema, meetupId)
   }

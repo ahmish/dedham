@@ -12,12 +12,12 @@ import { createMeetup } from '#services/meetup_service'
 
 const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
 
-async function updateMeetup(args: Record<string, unknown>) {
+async function callTool(name: string, args: Record<string, unknown>) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
   await assistant.connect(
     new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/test-mcp-secret`))
   )
-  await assistant.callTool({ name: 'update_meetup', arguments: args })
+  await assistant.callTool({ name, arguments: args })
   await assistant.close()
 }
 
@@ -48,7 +48,7 @@ test.group('The plan holds in the browser', (group) => {
     await sara.getByRole('button', { name: 'Thumbs up: works for me' }).click()
     await sara.locator('.meetup__proposal--confirmed').waitFor()
 
-    await updateMeetup({
+    await callTool('update_meetup', {
       meetup_id: meetup.id,
       time: { timezone: 'America/New_York', start: '2027-12-07T17:00:00-05:00' },
     })
@@ -64,7 +64,7 @@ test.group('The plan holds in the browser', (group) => {
       'everyone votes again'
     )
 
-    await updateMeetup({ meetup_id: meetup.id, cancel: true })
+    await callTool('delete_meetup', { meetup_id: meetup.id })
     await sara.getByText('This meetup was cancelled.').waitFor({ timeout: 10_000 })
     assert.equal(await sara.locator('[data-phase-label]').textContent(), 'Cancelled')
   })
