@@ -1,0 +1,42 @@
+@if(view.actions.includes('change_time'))
+  {{--
+    The organiser's own controls, as update_meetup gives their assistant:
+    a new time (the place stays; everyone votes again) or calling it off.
+  --}}
+  <details class="meetup__host" id="host-panel">
+    <summary>Change the plan</summary>
+    @form({
+      route: 'meetups.change_time',
+      routeParams: { token },
+      method: 'POST',
+      'data-swap': 'stay',
+      class: 'meetup__host-form',
+      'x-data': `{ mode: '${hostTime.mode}' }`,
+    })
+      <fieldset class="meetup__host-field">
+        <legend class="meetup__label">New time ({{ hostTime.timezone }})</legend>
+        <div class="meetup__host-choice">
+          <label><input type="radio" name="mode" value="start" x-model="mode" {{ hostTime.mode === 'start' ? 'checked' : '' }} /> Agreed time</label>
+          <label><input type="radio" name="mode" value="window" x-model="mode" {{ hostTime.mode === 'window' ? 'checked' : '' }} /> Rough window</label>
+        </div>
+        <input type="datetime-local" name="start" value="{{ hostTime.start }}" aria-label="Start" class="meetup__search" x-show="mode === 'start'" />
+        <div class="meetup__host-pair" x-show="mode === 'window'">
+          <input type="datetime-local" name="window_earliest" value="{{ hostTime.windowEarliest }}" aria-label="Earliest" class="meetup__search" />
+          <input type="datetime-local" name="window_latest" value="{{ hostTime.windowLatest }}" aria-label="Latest" class="meetup__search" />
+        </div>
+      </fieldset>
+      <button type="submit" class="btn btn--secondary">Save the new time</button>
+    @end
+    @form({
+      route: 'meetups.cancel',
+      routeParams: { token },
+      method: 'POST',
+      'data-swap': 'stay',
+      class: 'meetup__host-cancel',
+      'x-data': '{}',
+      'x-on:submit': "if (!confirm('Cancel this meetup for everyone? This can\\'t be undone.')) { $event.preventDefault(); $event.stopPropagation() }",
+    })
+      <button type="submit" class="meetup__link meetup__link--first">Cancel the meetup</button>
+    @end
+  </details>
+@end

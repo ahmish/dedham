@@ -10,6 +10,7 @@
 --}}
 @let(proposal = view.proposal)
 @let(venue = proposal.venue)
+@let(host = view.attendees.find((a) => a.role === 'organiser'))
 <section class="meetup__proposal meetup__proposal--{{ view.meetup.phase }}" aria-labelledby="proposal-heading">
   <h2 id="proposal-heading" class="tag">
     {{ view.meetup.phase === 'confirmed' ? 'Confirmed' : (view.meetup.phase === 'ended' ? 'Where it was' : 'Proposed place') }}
@@ -59,7 +60,6 @@
   @end
 
   @if(view.actions.includes('vote_up'))
-    @let(host = view.attendees.find((a) => a.role === 'organiser'))
     <div class="meetup__answers">
       {{-- One choice: the pressed thumb is yours; tap it again to take it back, or the other to change it. --}}
       @form({ route: 'meetups.vote', routeParams: { token }, method: 'POST', 'data-swap': 'stay', class: 'meetup__votes' })
@@ -214,4 +214,7 @@
       @end
     </div>
   @end
+
+  {{-- The organiser's own controls: a new time, or calling it off. --}}
+  @include('partials/host_panel')
 </section>
