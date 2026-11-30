@@ -9,8 +9,11 @@
 
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
+import { mcpInstallConfig } from '#mcp/install'
 
-router.on('/').render('pages/home').as('home')
+router
+  .get('/', ({ view }) => view.render('pages/home', { mcpInstallConfig: mcpInstallConfig() }))
+  .as('home')
 
 /**
  * Liveness check for the hosting platform. Must stay dependency-free

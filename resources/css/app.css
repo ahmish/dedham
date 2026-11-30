@@ -1069,6 +1069,22 @@ input {
 .landing__step {
   font-weight: 500;
 }
+.landing__install {
+  /* Above the steps below it, which its menu opens over. */
+  position: relative;
+  z-index: 10;
+  margin: 4px 0 32px;
+}
+/*
+ * The button's menu opens from the left edge of the element (its styles are
+ * sealed in the component), so the element spans the row with its button
+ * pushed right, and the menu opens from the left, inside the card.
+ */
+.landing__install mcp-install-button {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
 .landing__detail {
   color: var(--muted);
 }

@@ -18,6 +18,16 @@
         coming from, and Dedham proposes a spot that's a similar trip for all of you.
       </p>
 
+      {{-- One button with the install steps for whichever assistant you use (install.apicommons.org). --}}
+      <div class="landing__install">
+        <mcp-install-button
+          config="{{ mcpInstallConfig }}"
+          label="Add Dedham to your assistant"
+          color="#0a0a0b"
+          clients="claude-ai,claude-desktop,chatgpt,claude-code,cursor,vscode"
+        ></mcp-install-button>
+      </div>
+
       <section class="landing__steps" aria-labelledby="how-heading">
         <h2 id="how-heading" class="tag">How it works</h2>
         <ol class="landing__list">
@@ -47,4 +57,5 @@
       </p>
     </article>
   </div>
+  <script src="https://install.apicommons.org/button.js" async></script>
 @end
