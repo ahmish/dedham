@@ -1,97 +1,78 @@
-@layouts.marketing({ title: 'Agent console' })
+@layouts.marketing({ title: 'Tool explorer' })
   <div class="home">
     <article class="prose-card agent">
       <div class="pc-top">
         <span class="pc-status mono tag">
           <span class="dot"></span>
-          Hidden · plays the organiser's assistant
+          Hidden · calls the MCP tools as an assistant would
         </span>
       </div>
 
-      <h1 class="pc-lead">Agent console</h1>
+      <h1 class="pc-lead">Tool explorer</h1>
       <p class="pc-para">
-        Calls <code>create_meetup</code> exactly as an assistant would, then links to the new meetup.
+        Pick a tool, edit its arguments and run it against the real MCP server.
+        @if(meetupId)
+          The last meetup a tool returned (<code>{{ meetupId }}</code>) fills in the examples.
+        @end
       </p>
+
+      <nav class="agent__tools" aria-label="Tools">
+        @each(t in tools)
+          <a
+            href="{{ route('agent_console.show', { secret }) }}?tool={{ t.name }}"
+            class="agent__tool {{ t.name === tool.name ? 'is-current' : '' }}"
+            {{ t.name === tool.name ? 'aria-current=page' : '' }}
+          ><code>{{ t.name }}</code></a>
+        @end
+      </nav>
+
+      <section class="agent__about">
+        <h2 class="agent__headline">{{ tool.title }}</h2>
+        <p class="agent__summary">{{ tool.description }}</p>
+        <details class="agent__json">
+          <summary>Input schema</summary>
+          <pre>{{ tool.schema }}</pre>
+        </details>
+      </section>
+
+      @form({ route: 'agent_console.run', routeParams: { secret }, method: 'POST', class: 'agent__form' })
+        <input type="hidden" name="tool" value="{{ tool.name }}" />
+        <label class="agent__field">
+          <span class="tag">Arguments (JSON)</span>
+          <textarea name="arguments" rows="14" class="agent__args" spellcheck="false">{{ args }}</textarea>
+        </label>
+        <div class="agent__actions">
+          <a class="meetup__link meetup__link--first" href="{{ route('agent_console.show', { secret }) }}?tool={{ tool.name }}">Reset to the example</a>
+          <button type="submit" class="btn btn--primary">Run {{ tool.name }}</button>
+        </div>
+      @end
 
       @if(outcome)
         <section class="agent__outcome {{ outcome.isError ? 'agent__outcome--error' : '' }}" aria-live="polite">
           @if(outcome.isError)
             <p class="agent__headline">The tool refused: <code>{{ outcome.code ?? 'error' }}</code></p>
-            <p class="agent__summary">{{ outcome.summary }}</p>
           @else
-            <p class="agent__headline">Meetup created</p>
+            <p class="agent__headline">{{ tool.name }} answered</p>
+          @end
+          @if(outcome.summary)
             <p class="agent__summary">{{ outcome.summary }}</p>
-            <a class="btn btn--primary btn--block" href="{{ outcome.linkUrl }}" target="_blank" rel="noopener">
+          @end
+          @if(outcome.linkUrl)
+            <a class="btn btn--secondary btn--block" href="{{ outcome.linkUrl }}" target="_blank" rel="noopener">
               Open the meetup page
             </a>
           @end
-          <details class="agent__json">
-            <summary>What the agent sent</summary>
-            <pre>{{ outcome.request }}</pre>
-          </details>
-          <details class="agent__json">
-            <summary>What the tool returned</summary>
-            <pre>{{ outcome.response }}</pre>
-          </details>
+          @if(outcome.response)
+            <details class="agent__json" open>
+              <summary>What the tool returned</summary>
+              <pre>{{ outcome.response }}</pre>
+            </details>
+            <details class="agent__json">
+              <summary>What was sent</summary>
+              <pre>{{ outcome.request }}</pre>
+            </details>
+          @end
         </section>
-      @end
-
-      @form({ route: 'agent_console.run', routeParams: { secret }, method: 'POST', class: 'agent__form', 'x-data': `{ timeMode: '${form.time_mode}' }` })
-        <label class="agent__field">
-          <span class="tag">Kind of meetup</span>
-          <select name="intent">
-            @each(intent in intents)
-              <option value="{{ intent }}" {{ form.intent === intent ? 'selected' : '' }}>{{ intent }}</option>
-            @end
-          </select>
-        </label>
-
-        <label class="agent__field">
-          <span class="tag">Title (optional)</span>
-          <input type="text" name="title" value="{{ form.title }}" placeholder="Defaults to &quot;Coffee with …&quot;" />
-        </label>
-
-        <label class="agent__field">
-          <span class="tag">Kind of place (optional)</span>
-          <input type="text" name="venue_preference" value="{{ form.venue_preference }}" placeholder="e.g. Italian, spicy food" />
-        </label>
-
-        <label class="agent__field">
-          <span class="tag">Organiser</span>
-          <input type="text" name="organiser_name" value="{{ form.organiser_name }}" />
-        </label>
-
-        <label class="agent__field">
-          <span class="tag">Invitees, one per line</span>
-          <textarea name="invitees" rows="3">{{ form.invitees }}</textarea>
-        </label>
-
-        <fieldset class="agent__field">
-          <legend class="tag">Time</legend>
-          <div class="agent__choice">
-            <label><input type="radio" name="time_mode" value="window" x-model="timeMode" /> Rough window</label>
-            <label><input type="radio" name="time_mode" value="start" x-model="timeMode" /> Agreed time</label>
-          </div>
-          <div class="agent__pair" x-show="timeMode === 'window'">
-            <input type="datetime-local" name="window_earliest" value="{{ form.window_earliest }}" aria-label="Earliest" />
-            <input type="datetime-local" name="window_latest" value="{{ form.window_latest }}" aria-label="Latest" />
-          </div>
-          <div x-show="timeMode === 'start'" x-cloak>
-            <input type="datetime-local" name="start" value="{{ form.start }}" aria-label="Start" />
-          </div>
-          <select name="timezone" aria-label="Time zone">
-            @each(zone in timezones)
-              <option value="{{ zone }}" {{ form.timezone === zone ? 'selected' : '' }}>{{ zone }}</option>
-            @end
-          </select>
-        </fieldset>
-
-        <fieldset class="agent__field">
-          <legend class="tag">Organiser's starting point (optional)</legend>
-          <input type="text" name="origin_address" value="{{ form.origin_address }}" placeholder="Leave blank to add it on the page" />
-        </fieldset>
-
-        <button type="submit" class="btn btn--primary btn--block">Generate meetup</button>
       @end
     </article>
   </div>

@@ -4,165 +4,205 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { DateTime } from 'luxon'
 import { buildMcpServer } from '#mcp/server'
 import { mcpSecretMatches } from '#mcp/secret'
-import { INTENTS } from '#services/meetup_service'
 
-/** The form, as strings, exactly as the console shows and posts it. */
-interface ConsoleForm {
-  intent: string
-  title: string
-  organiser_name: string
-  invitees: string
-  timezone: string
-  time_mode: 'start' | 'window'
-  start: string
-  window_earliest: string
-  window_latest: string
-  origin_address: string
-  venue_preference: string
+/**
+ * Tool explorer: a hidden page, behind the MCP secret, for calling every
+ * MCP tool by hand and seeing exactly what it returns. It talks to the
+ * real MCP server through an in-process client, so validation and
+ * behaviour are what an assistant gets. The tools are listed from the
+ * server, so a new tool shows up here without changes.
+ */
+
+interface ToolInfo {
+  name: string
+  title?: string
+  description?: string
+  inputSchema: JsonSchema
 }
 
-/** A demo meetup next Tuesday afternoon, so a fresh one is one click away. */
-function defaultForm(): ConsoleForm {
-  const tuesday = DateTime.now()
+interface JsonSchema {
+  type?: string
+  properties?: Record<string, JsonSchema>
+  required?: string[]
+  enum?: unknown[]
+  const?: unknown
+  default?: unknown
+  items?: JsonSchema
+  anyOf?: JsonSchema[]
+}
+
+/** Remembers the last meetup a tool returned, to fill in the next example. */
+const MEETUP_COOKIE = 'agent_meetup_id'
+
+/** The same afternoon next week in New York, as ISO with offset. */
+function nextTuesdayAt(hour: number): string {
+  return DateTime.now()
     .setZone('America/New_York')
     .plus({ weeks: 1 })
-    .set({ weekday: 2 })
-    .toISODate()
-  return {
-    intent: 'coffee',
-    title: '',
-    organiser_name: 'Ahmed Abdalla',
-    invitees: 'Sara Khan\nDev Patel',
-    timezone: 'America/New_York',
-    time_mode: 'window',
-    start: `${tuesday}T16:00`,
-    window_earliest: `${tuesday}T14:00`,
-    window_latest: `${tuesday}T17:00`,
-    origin_address: 'North Attleboro',
-    venue_preference: '',
+    .set({ weekday: 2, hour, minute: 0, second: 0, millisecond: 0 })
+    .toISO({ suppressMilliseconds: true })!
+}
+
+/** Ready-to-run arguments for the tools we know, so each is one click from working. */
+function exampleFor(tool: ToolInfo, meetupId: string): unknown {
+  const id = meetupId || '<meetup_id from create_meetup>'
+  switch (tool.name) {
+    case 'create_meetup':
+      return {
+        intent: 'coffee',
+        organiser_name: 'Ahmed Abdalla',
+        invitees: [{ full_name: 'Sara Khan' }, { full_name: 'Dev Patel' }],
+        time: {
+          timezone: 'America/New_York',
+          window: { earliest: nextTuesdayAt(14), latest: nextTuesdayAt(17) },
+        },
+      }
+    case 'get_meetup':
+      return { meetup_id: id }
+    case 'respond_to_proposal':
+      return { meetup_id: id, response: 'confirm' }
+    case 'update_meetup':
+      return {
+        meetup_id: id,
+        time: { timezone: 'America/New_York', start: nextTuesdayAt(17) },
+      }
+    default:
+      return fromSchema(tool.inputSchema, meetupId)
   }
 }
 
-function readForm(request: HttpContext['request']): ConsoleForm {
-  // The body parser turns empty fields into null; keep them as ''.
-  const field = (name: keyof ConsoleForm) => String(request.input(name) ?? '').slice(0, 2000)
-  return {
-    intent: field('intent'),
-    title: field('title'),
-    organiser_name: field('organiser_name'),
-    invitees: field('invitees'),
-    timezone: field('timezone'),
-    time_mode: field('time_mode') === 'start' ? 'start' : 'window',
-    start: field('start'),
-    window_earliest: field('window_earliest'),
-    window_latest: field('window_latest'),
-    origin_address: field('origin_address'),
-    venue_preference: field('venue_preference'),
+/** Placeholder arguments from a tool's input schema: its required fields, typed. */
+function fromSchema(schema: JsonSchema, meetupId: string, name = ''): unknown {
+  if (schema.const !== undefined) return schema.const
+  if (schema.enum?.length) return schema.enum[0]
+  if (schema.default !== undefined) return schema.default
+  if (schema.anyOf?.length) return fromSchema(schema.anyOf[0], meetupId, name)
+  switch (schema.type) {
+    case 'object':
+      return Object.fromEntries(
+        (schema.required ?? []).map((key) => [
+          key,
+          fromSchema(schema.properties?.[key] ?? {}, meetupId, key),
+        ])
+      )
+    case 'array':
+      return [fromSchema(schema.items ?? {}, meetupId)]
+    case 'number':
+    case 'integer':
+      return 0
+    case 'boolean':
+      return false
+    default:
+      return name === 'meetup_id' && meetupId ? meetupId : ''
   }
 }
 
-/** A datetime-local value ("2026-12-01T14:00") in the given zone, as ISO with offset. */
-function withOffset(local: string, zone: string): string {
-  return DateTime.fromISO(local, { zone }).toISO() ?? local
-}
-
-/**
- * The arguments an assistant would send to create_meetup. Deliberately
- * passes values through rather than checking them: the tool's own
- * validation is what this console exercises.
- */
-function toolArguments(form: ConsoleForm) {
-  const time =
-    form.time_mode === 'start'
-      ? { timezone: form.timezone, start: withOffset(form.start, form.timezone) }
-      : {
-          timezone: form.timezone,
-          window: {
-            earliest: withOffset(form.window_earliest, form.timezone),
-            latest: withOffset(form.window_latest, form.timezone),
-          },
-        }
-
-  return {
-    intent: form.intent,
-    ...(form.title.trim() ? { title: form.title.trim() } : {}),
-    organiser_name: form.organiser_name,
-    invitees: form.invitees
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((fullName) => ({ full_name: fullName })),
-    time,
-    ...(form.venue_preference.trim() ? { venue_preference: form.venue_preference.trim() } : {}),
-    ...(form.origin_address.trim()
-      ? { organiser_origin: { address: form.origin_address.trim() } }
-      : {}),
+/** Connects an in-process client to a fresh MCP server for one request. */
+async function withClient<T>(run: (client: Client) => Promise<T>): Promise<T> {
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  const server = buildMcpServer()
+  const client = new Client({ name: 'tool-explorer', version: '0.1.0' })
+  await server.connect(serverSide)
+  await client.connect(clientSide)
+  try {
+    return await run(client)
+  } finally {
+    await client.close()
+    await server.close()
   }
 }
 
-/**
- * Agent console: a hidden page that plays the organiser's assistant.
- * It calls create_meetup on the real MCP server through an in-process
- * MCP client, so the tool's validation and behaviour are exactly what an
- * assistant gets, and shows the request, the response and the new link.
- */
+const pretty = (value: unknown) => JSON.stringify(value, null, 2)
+
 export default class AgentConsoleController {
-  async show({ params, response, view }: HttpContext) {
+  /** The explorer, with one tool selected (?tool=…) and its example arguments. */
+  async show({ params, request, response, view }: HttpContext) {
     if (!mcpSecretMatches(String(params.secret))) return response.notFound()
-    return view.render('pages/agent_console', this.viewData(String(params.secret), defaultForm()))
+    const tools = await withClient(async (client) => {
+      const listed = await client.listTools()
+      return listed.tools
+    })
+    const tool = this.pick(tools as ToolInfo[], String(request.input('tool', '')))
+    const meetupId = String(request.cookie(MEETUP_COOKIE) ?? '')
+    return view.render('pages/agent_console', {
+      ...this.viewData(String(params.secret), tools as ToolInfo[], tool),
+      args: pretty(exampleFor(tool, meetupId)),
+      meetupId,
+    })
   }
 
+  /** Calls the selected tool with the arguments as typed, and shows what came back. */
   async run({ params, request, response, view }: HttpContext) {
     if (!mcpSecretMatches(String(params.secret))) return response.notFound()
+    const argsText = String(request.input('arguments') ?? '').slice(0, 20_000)
+    const secret = String(params.secret)
 
-    const form = readForm(request)
-    const args = toolArguments(form)
+    return withClient(async (client) => {
+      const listed = await client.listTools()
+      const tools = listed.tools as ToolInfo[]
+      const tool = this.pick(tools, String(request.input('tool', '')))
+      let meetupId = String(request.cookie(MEETUP_COOKIE) ?? '')
+      const page = (outcome: object) =>
+        view.render('pages/agent_console', {
+          ...this.viewData(secret, tools, tool),
+          args: argsText,
+          meetupId,
+          outcome,
+        })
 
-    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-    const server = buildMcpServer()
-    const client = new Client({ name: 'agent-console', version: '0.1.0' })
-    await server.connect(serverSide)
-    await client.connect(clientSide)
+      let args: unknown
+      try {
+        args = JSON.parse(argsText || '{}')
+      } catch (error) {
+        return page({
+          isError: true,
+          code: 'invalid_json',
+          summary: `The arguments aren't valid JSON: ${(error as Error).message}`,
+        })
+      }
 
-    try {
-      const result = await client.callTool({ name: 'create_meetup', arguments: args })
+      const result = await client.callTool({
+        name: tool.name,
+        arguments: args as Record<string, unknown>,
+      })
       const [first] = (result.content ?? []) as { type: string; text?: string }[]
-      let body: Record<string, unknown> = {}
+      let body: Record<string, any>
       try {
         body = JSON.parse(first?.text ?? '{}')
       } catch {
         body = { message: first?.text }
       }
 
-      return view.render('pages/agent_console', {
-        ...this.viewData(String(params.secret), form),
-        outcome: {
-          isError: Boolean(result.isError),
-          summary: (body.summary ?? body.message) as string | undefined,
-          code: body.code as string | undefined,
-          linkUrl: (body.meetup as { link_url?: string } | undefined)?.link_url,
-          request: JSON.stringify({ name: 'create_meetup', arguments: args }, null, 2),
-          response: JSON.stringify(body, null, 2),
-        },
+      const returnedId = body.meetup?.meetup_id
+      if (typeof returnedId === 'string' && returnedId !== meetupId) {
+        meetupId = returnedId
+        response.cookie(MEETUP_COOKIE, meetupId, { httpOnly: true, sameSite: 'strict' })
+      }
+      return page({
+        isError: Boolean(result.isError),
+        code: body.code,
+        summary: body.summary ?? body.message,
+        linkUrl: body.meetup?.link_url,
+        request: pretty({ name: tool.name, arguments: args }),
+        response: pretty(body),
       })
-    } finally {
-      await client.close()
-      await server.close()
-    }
+    })
   }
 
-  private viewData(secret: string, form: ConsoleForm) {
+  private pick(tools: ToolInfo[], name: string): ToolInfo {
+    return tools.find((tool) => tool.name === name) ?? tools[0]
+  }
+
+  private viewData(secret: string, tools: ToolInfo[], tool: ToolInfo) {
     return {
       secret,
-      form,
-      intents: INTENTS,
-      timezones: [
-        'America/New_York',
-        'America/Chicago',
-        'America/Denver',
-        'America/Los_Angeles',
-        'Europe/London',
-      ],
+      tools: tools.map((t) => ({ name: t.name, title: t.title ?? t.name })),
+      tool: {
+        name: tool.name,
+        title: tool.title ?? tool.name,
+        description: tool.description ?? '',
+        schema: pretty(tool.inputSchema),
+      },
     }
   }
 }

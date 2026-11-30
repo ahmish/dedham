@@ -1493,19 +1493,41 @@ input {
   color: var(--ink);
   font: inherit;
 }
-.agent__choice {
+/* Tool explorer: the tools, one selected, its arguments and the answer. */
+.agent__tools {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 16px;
 }
-.agent__pair {
+.agent__tool {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.agent__tool:hover {
+  background: var(--paper);
+}
+.agent__tool.is-current {
+  border-color: var(--ink);
+  background: var(--paper);
+}
+.agent__about {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
+  gap: 6px;
+  margin-bottom: 12px;
 }
-@media (max-width: 480px) {
-  .agent__pair {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.agent__args {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+.agent__actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 .agent__outcome {
   display: grid;
