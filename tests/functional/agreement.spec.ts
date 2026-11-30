@@ -749,7 +749,7 @@ test.group('Agreeing | the organiser', (group) => {
 
   async function assistant() {
     const client = new Client({ name: 'test-assistant', version: '0.0.0' })
-    const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp/test-mcp-secret`
+    const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp`
     await client.connect(new StreamableHTTPClientTransport(new URL(url)))
     return client
   }

@@ -20,18 +20,17 @@ router.on('/').render('pages/home').as('home')
 router.get('/health', () => ({ status: 'ok' })).as('health')
 
 /**
- * MCP endpoint for the organiser's assistant. The secret in the path is
- * the prototype's stand-in for sign-in (Claude app custom connectors
- * take a URL, not a fixed token).
+ * MCP endpoint for the organiser's assistant. Open for now; MCP
+ * authorization (OAuth) is the planned gate.
  */
-router.any('/mcp/:secret', [controllers.Mcp, 'handle']).as('mcp')
+router.any('/mcp', [controllers.Mcp, 'handle']).as('mcp')
 
 /**
- * Agent console: a hidden page, behind the same secret, that plays the
- * organiser's assistant and calls create_meetup to make a demo meetup.
+ * Tool explorer: calls each MCP tool by hand and shows the response.
+ * Open like the MCP endpoint it exercises.
  */
-router.get('/agent/:secret', [controllers.AgentConsole, 'show']).as('agent_console.show')
-router.post('/agent/:secret', [controllers.AgentConsole, 'run']).as('agent_console.run')
+router.get('/agent', [controllers.AgentConsole, 'show']).as('agent_console.show')
+router.post('/agent', [controllers.AgentConsole, 'run']).as('agent_console.run')
 
 /**
  * The shared meetup page: one link per meetup, for every attendee.

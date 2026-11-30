@@ -4,7 +4,7 @@
       <div class="pc-top">
         <span class="pc-status mono tag">
           <span class="dot"></span>
-          Hidden · calls the MCP tools as an assistant would
+          Calls the MCP tools as an assistant would
         </span>
       </div>
 
@@ -19,7 +19,7 @@
       <nav class="agent__tools" aria-label="Tools">
         @each(t in tools)
           <a
-            href="{{ route('agent_console.show', { secret }) }}?tool={{ t.name }}"
+            href="{{ route('agent_console.show') }}?tool={{ t.name }}"
             class="agent__tool {{ t.name === tool.name ? 'is-current' : '' }}"
             {{ t.name === tool.name ? 'aria-current=page' : '' }}
           ><code>{{ t.name }}</code></a>
@@ -35,14 +35,14 @@
         </details>
       </section>
 
-      @form({ route: 'agent_console.run', routeParams: { secret }, method: 'POST', class: 'agent__form' })
+      @form({ route: 'agent_console.run', method: 'POST', class: 'agent__form' })
         <input type="hidden" name="tool" value="{{ tool.name }}" />
         <label class="agent__field">
           <span class="tag">Arguments (JSON)</span>
           <textarea name="arguments" rows="14" class="agent__args" spellcheck="false">{{ args }}</textarea>
         </label>
         <div class="agent__actions">
-          <a class="meetup__link meetup__link--first" href="{{ route('agent_console.show', { secret }) }}?tool={{ tool.name }}">Reset to the example</a>
+          <a class="meetup__link meetup__link--first" href="{{ route('agent_console.show') }}?tool={{ tool.name }}">Reset to the example</a>
           <button type="submit" class="btn btn--primary">Run {{ tool.name }}</button>
         </div>
       @end

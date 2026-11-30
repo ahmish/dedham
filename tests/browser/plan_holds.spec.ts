@@ -14,9 +14,7 @@ const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
 
 async function callTool(name: string, args: Record<string, unknown>) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
-  await assistant.connect(
-    new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp/test-mcp-secret`))
-  )
+  await assistant.connect(new StreamableHTTPClientTransport(new URL(`${baseUrl}/mcp`)))
   await assistant.callTool({ name, arguments: args })
   await assistant.close()
 }

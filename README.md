@@ -8,7 +8,7 @@ This is a **prototype**, shared to get feedback on the experience. It runs at **
 
 ### As the organiser
 
-1. Add the connector to your assistant. In the Claude app: **Settings → Connectors → Add custom connector**, then paste the URL.
+1. Add the connector to your assistant. In the Claude app: **Settings → Connectors → Add custom connector**, then paste `https://dedham-oq2p.onrender.com/mcp`.
 2. Ask for a meetup in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_ or _"Set up breakfast with Efe on Friday at 8"_. If you say what kind of place you want, the assistant passes it along.
 3. Share the link it gives you in your group chat.
 4. Open the link yourself, tap your name and add where you're starting from. If you'd rather tell the assistant your starting point, that works too, but then your name can't be tapped on the page, so you'd manage the meetup only through the assistant.
@@ -26,7 +26,7 @@ The page updates by itself as others respond, so you don't need to refresh.
 
 ## Prototype limits
 
-- **No sign-in.** Anyone with a meetup link can tap any name nobody has taken yet, so share links only with the people invited.
+- **No sign-in.** Anyone with a meetup link can tap any name nobody has taken yet, so share links only with the people invited. The assistant side is open too: anyone can add Dedham and create meetups until MCP authorization arrives.
 - **One device per person.** Your name stays with the browser you tapped it on. "Not me" frees it.
 - **US places only, and every trip is timed by car.** Choosing transit, walking or cycling was left out because it let people pull the place towards themselves.
 - **Places come from Google** and are picked by travel time, not by rating or price.
@@ -34,12 +34,12 @@ The page updates by itself as others respond, so you don't need to refresh.
 
 ## How it works
 
-- **The assistant side** is an MCP server at `/mcp/<secret>` with four tools: `create_meetup`, `get_meetup`, `update_meetup` (offer another place, change the time, confirm, or set the kind of place) and `delete_meetup` (cancel).
+- **The assistant side** is an MCP server at `/mcp` with four tools: `create_meetup`, `get_meetup`, `update_meetup` (offer another place, change the time, confirm, or set the kind of place) and `delete_meetup` (cancel).
 - **The shared page** at `/m/<token>` is one link for everyone. People pick their name, give a starting point, then RSVP and vote on the place.
 - **Fairness:** once everyone's in, it searches Google Places around the middle of the group and times everyone's trip by car to about ten places. The place with the shortest longest trip is proposed. Others whose longest trip is close to that one (within 15 minutes, or 30 for places matching the requested kind) can be offered instead.
 - **Privacy:** nobody sees anyone else's starting point or travel time, including the organiser and their assistant.
 - **One state, three surfaces:** the page, `GET /m/<token>/state` and the MCP tools all read the same viewer-scoped meetup state (`app/services/meetup_state.ts`).
-- **Tool explorer:** the hidden page `/agent/<secret>` calls each MCP tool by hand and shows the response.
+- **Tool explorer:** `/agent` calls each MCP tool by hand and shows the response.
 
 **Stack:** AdonisJS 7 (TypeScript), Edge templates with Alpine.js, Postgres with PostGIS, Google Maps Platform, Japa and Playwright for tests. It runs on Render.
 
@@ -63,7 +63,7 @@ Without a Google key the app uses a fake maps provider, with a few demo towns an
 
 Google calls are kept to each API's cheapest tier on purpose.
 
-To try the assistant side locally, open the tool explorer at `http://localhost:3333/agent/<MCP_SECRET>`.
+To try the assistant side locally, open the tool explorer at `http://localhost:3333/agent`.
 
 ## Tests
 
@@ -77,4 +77,4 @@ The tests use a separate database (`.env.test`) and always use the fake maps pro
 
 ## Deploy
 
-`render.yaml` describes the Render setup: a web service, Postgres, and the environment variables. Secrets (`APP_URL`, `MCP_SECRET`, `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_EMBED_KEY`) are set in the Render dashboard. Migrations run when the server starts.
+`render.yaml` describes the Render setup: a web service, Postgres, and the environment variables. Secrets (`APP_URL`, `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_EMBED_KEY`) are set in the Render dashboard. Migrations run when the server starts.

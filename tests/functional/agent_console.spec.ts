@@ -6,7 +6,7 @@ import Meetup from '#models/meetup'
  * The tool explorer: a hidden page for calling each MCP tool by hand.
  */
 
-const explorerUrl = '/agent/test-mcp-secret'
+const explorerUrl = '/agent'
 
 const textOf = (response: { text(): string }) =>
   response
@@ -28,11 +28,6 @@ const createArgs = {
 
 test.group('Tool explorer', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
-
-  test('is hidden behind the MCP secret', async ({ client }) => {
-    const response = await client.get('/agent/wrong-secret')
-    response.assertStatus(404)
-  })
 
   test('lists every tool the MCP server offers, with an example for the selected one', async ({
     client,

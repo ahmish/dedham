@@ -48,10 +48,6 @@ projects:
                 sync: false
               - key: SESSION_DRIVER
                 value: cookie
-              # Secret path segment for the MCP connector URL (/mcp/<secret>).
-              # Set in the dashboard; unset disables the endpoint.
-              - key: MCP_SECRET
-                sync: false
               # Google Maps Platform key (Places API (New), Geocoding API,
               # Routes API). Set in the dashboard; unset falls back to the
               # fake provider with made-up places and travel times.

@@ -83,7 +83,7 @@ async function pageAs(client: ApiClient, meetup: Meetup, as: string) {
 
 async function callTool(name: string, args: Record<string, unknown>) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
-  const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp/test-mcp-secret`
+  const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp`
   await assistant.connect(new StreamableHTTPClientTransport(new URL(url)))
   const result = await assistant.callTool({ name, arguments: args })
   await assistant.close()

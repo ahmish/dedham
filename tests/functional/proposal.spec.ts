@@ -378,7 +378,7 @@ test.group('Proposing a place | a venue preference', (group) => {
 
 async function getMeetup(meetup: Meetup) {
   const assistant = new Client({ name: 'test-assistant', version: '0.0.0' })
-  const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp/test-mcp-secret`
+  const url = `http://${env.get('HOST')}:${env.get('PORT')}/mcp`
   await assistant.connect(new StreamableHTTPClientTransport(new URL(url)))
   const result = await assistant.callTool({
     name: 'get_meetup',

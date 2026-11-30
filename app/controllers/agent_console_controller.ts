@@ -3,10 +3,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { DateTime } from 'luxon'
 import { buildMcpServer } from '#mcp/server'
-import { mcpSecretMatches } from '#mcp/secret'
 
 /**
- * Tool explorer: a hidden page, behind the MCP secret, for calling every
+ * Tool explorer: a page for calling every
  * MCP tool by hand and seeing exactly what it returns. It talks to the
  * real MCP server through an in-process client, so validation and
  * behaviour are what an assistant gets. The tools are listed from the
@@ -116,8 +115,7 @@ const pretty = (value: unknown) => JSON.stringify(value, null, 2)
 
 export default class AgentConsoleController {
   /** The explorer, with one tool selected (?tool=…) and its example arguments. */
-  async show({ params, request, response, view }: HttpContext) {
-    if (!mcpSecretMatches(String(params.secret))) return response.notFound()
+  async show({ request, view }: HttpContext) {
     const tools = await withClient(async (client) => {
       const listed = await client.listTools()
       return listed.tools
@@ -125,17 +123,15 @@ export default class AgentConsoleController {
     const tool = this.pick(tools as ToolInfo[], String(request.input('tool', '')))
     const meetupId = String(request.cookie(MEETUP_COOKIE) ?? '')
     return view.render('pages/agent_console', {
-      ...this.viewData(String(params.secret), tools as ToolInfo[], tool),
+      ...this.viewData(tools as ToolInfo[], tool),
       args: pretty(exampleFor(tool, meetupId)),
       meetupId,
     })
   }
 
   /** Calls the selected tool with the arguments as typed, and shows what came back. */
-  async run({ params, request, response, view }: HttpContext) {
-    if (!mcpSecretMatches(String(params.secret))) return response.notFound()
+  async run({ request, response, view }: HttpContext) {
     const argsText = String(request.input('arguments') ?? '').slice(0, 20_000)
-    const secret = String(params.secret)
 
     return withClient(async (client) => {
       const listed = await client.listTools()
@@ -144,7 +140,7 @@ export default class AgentConsoleController {
       let meetupId = String(request.cookie(MEETUP_COOKIE) ?? '')
       const page = (outcome: object) =>
         view.render('pages/agent_console', {
-          ...this.viewData(secret, tools, tool),
+          ...this.viewData(tools, tool),
           args: argsText,
           meetupId,
           outcome,
@@ -193,9 +189,8 @@ export default class AgentConsoleController {
     return tools.find((tool) => tool.name === name) ?? tools[0]
   }
 
-  private viewData(secret: string, tools: ToolInfo[], tool: ToolInfo) {
+  private viewData(tools: ToolInfo[], tool: ToolInfo) {
     return {
-      secret,
       tools: tools.map((t) => ({ name: t.name, title: t.title ?? t.name })),
       tool: {
         name: tool.name,

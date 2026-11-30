@@ -6,7 +6,7 @@ import env from '#start/env'
 import Meetup from '#models/meetup'
 
 const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
-const mcpUrl = `${baseUrl}/mcp/test-mcp-secret`
+const mcpUrl = `${baseUrl}/mcp`
 
 async function connect() {
   const client = new Client({ name: 'test-assistant', version: '0.0.0' })
@@ -26,11 +26,6 @@ const tuesdayAfternoon = {
 
 test.group('MCP endpoint', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
-
-  test('is hidden behind the secret in its URL', async ({ assert }) => {
-    const response = await fetch(`${baseUrl}/mcp/wrong-secret`, { method: 'POST' })
-    assert.equal(response.status, 404)
-  })
 
   test('accepts only POST, since it keeps no sessions', async ({ assert }) => {
     const response = await fetch(mcpUrl)
