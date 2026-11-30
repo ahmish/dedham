@@ -57,6 +57,11 @@ projects:
               # fake provider with made-up places and travel times.
               - key: GOOGLE_MAPS_API_KEY
                 sync: false
+              # A separate browser key for the map on the meetup page (Maps
+              # Embed API only, restricted to this site's address): it is
+              # visible in the page. Set in the dashboard; unset shows no map.
+              - key: GOOGLE_MAPS_EMBED_KEY
+                sync: false
               - key: DATABASE_URL
                 fromDatabase:
                   name: dedham-db

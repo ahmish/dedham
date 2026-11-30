@@ -46,7 +46,17 @@
     <p class="meetup__hint">Nothing matching "{{ view.meetup.venue_preference }}" was fair for everyone, so this is the fairest {{ view.meetup.venue_word }} found.</p>
   @end
 
-  {{-- Map: venue.location here, plus the viewer's own starting point. --}}
+  {{-- The venue on a map (only the venue: nobody's starting point). --}}
+  @if(mapUrl)
+    <iframe
+      class="meetup__map"
+      title="Map of {{ venue.name }}"
+      src="{{ mapUrl }}"
+      loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"
+      allowfullscreen
+    ></iframe>
+  @end
 
   @if(venue.maps_url || venue.website)
     <p class="meetup__venue-links">

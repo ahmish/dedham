@@ -219,6 +219,39 @@ test.group('The plan holds | cancelling', (group) => {
 test.group('The plan holds | on the day and after', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
 
+  test('the proposed place is on an embedded map, and only the place', async ({
+    client,
+    assert,
+  }) => {
+    const meetup = await proposedMeetup(client)
+    const sara = await stateAs(client, meetup, 'Sara Khan')
+    const { lat, lng } = sara.proposal.venue.location
+    const page = await pageAs(client, meetup, 'Sara Khan')
+
+    const src = page.match(/<iframe[^>]*src="([^"]+)"/)?.[1]
+    assert.isDefined(src)
+    const url = new URL(src!)
+    assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/embed/v1/place')
+    assert.equal(url.searchParams.get('key'), 'test-embed-key')
+    // The made-up place has no Google id, so the map shows its point.
+    assert.equal(url.searchParams.get('q'), `${lat},${lng}`)
+    assert.include(page, `title="Map of ${sara.proposal.venue.name}"`)
+    // Nobody's starting point is in it.
+    assert.notInclude(src!, '41.98')
+    assert.notInclude(src!, '41.82')
+  })
+
+  test('no map before there is a place', async ({ client, assert }) => {
+    const meetup = await createMeetup({
+      intent: 'coffee',
+      organiserName: 'Ahmed Abdalla',
+      invitees: [{ fullName: 'Sara Khan' }],
+      time: { timezone: 'America/New_York', start: '2027-12-07T16:00:00-05:00' },
+    })
+    const page = await pageAs(client, meetup, 'Sara Khan')
+    assert.notInclude(page, 'maps/embed')
+  })
+
   test('the address opens in the maps app', async ({ client, assert }) => {
     const meetup = await proposedMeetup(client)
     const sara = await stateAs(client, meetup, 'Sara Khan')

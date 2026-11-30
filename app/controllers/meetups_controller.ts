@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
+import env from '#start/env'
 import type Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
 import { joinNames, timeLabel } from '#services/meetup_text'
@@ -132,6 +133,20 @@ function hostTimeFields(meetup: Meetup) {
   }
 }
 
+/**
+ * The venue on an embedded Google map (Maps Embed API: no charge). Only
+ * the venue, never anyone's starting point. Null without an embed key.
+ */
+function mapEmbedUrl(venue: { place_id: string; location: { lat: number; lng: number } }) {
+  const key = env.get('GOOGLE_MAPS_EMBED_KEY')
+  if (!key) return null
+  // Made-up places (the fake provider) have no Google place id: use the point.
+  const q = venue.place_id.startsWith('fake')
+    ? `${venue.location.lat},${venue.location.lng}`
+    : `place_id:${venue.place_id}`
+  return `https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(key)}&q=${encodeURIComponent(q)}`
+}
+
 /** The status at the top of the page. */
 const PHASE_LABELS: Record<Phase, string> = {
   gathering: 'Planning',
@@ -182,6 +197,7 @@ function pageData(meetup: Meetup, { me, change, geoError, claimError, notice }: 
     view: state,
     fingerprint: fingerprint(state, meetup),
     phaseLabel: PHASE_LABELS[state.meetup.phase],
+    mapUrl: state.proposal ? mapEmbedUrl(state.proposal.venue) : null,
     // "Waiting for you and Dev" on your own page.
     waitingText: joinNames(
       [...state.waiting_on]
