@@ -5,7 +5,7 @@ import { sessionApiClient } from '@adonisjs/session/plugins/api_client'
 import app from '@adonisjs/core/services/app'
 import type { Config } from '@japa/runner/types'
 import { browserClient } from '@japa/browser-client'
-import { chromium } from 'playwright'
+import { chromium, type Browser } from 'playwright'
 import { pluginAdonisJS } from '@japa/plugin-adonisjs'
 import { dbAssertions } from '@adonisjs/lucid/plugins/db'
 import testUtils from '@adonisjs/core/services/test_utils'
@@ -53,6 +53,18 @@ export const runnerHooks: Required<Pick<Config, 'setup' | 'teardown'>> = {
  * Learn more - https://japa.dev/docs/test-suites#lifecycle-hooks
  */
 export const configureSuite: Config['configureSuite'] = (suite) => {
+  if (suite.name === 'browser') {
+    // Close every browser context a test opened (tests open extra ones for
+    // other devices). A meetup page left open keeps polling the server, and
+    // the server can't finish closing while it holds connections, so the run
+    // would hang after the last test.
+    suite.onGroup((group) => {
+      group.each.teardown(async (test) => {
+        const browser = (test.context as unknown as { browser?: Browser }).browser
+        await Promise.all((browser?.contexts() ?? []).map((context) => context.close()))
+      })
+    })
+  }
   if (['browser', 'functional', 'e2e'].includes(suite.name)) {
     return suite.setup(() => testUtils.httpServer().start())
   }
