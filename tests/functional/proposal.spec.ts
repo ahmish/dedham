@@ -28,7 +28,7 @@ async function demoMeetup() {
     },
     time: {
       timezone: 'America/New_York',
-      window: { earliest: '2026-12-01T14:00:00-05:00', latest: '2026-12-01T17:00:00-05:00' },
+      window: { earliest: '2037-12-01T14:00:00-05:00', latest: '2037-12-01T17:00:00-05:00' },
     },
   })
 }
@@ -316,7 +316,7 @@ test.group('Proposing a place | a venue preference', (group) => {
       organiserStartingPoint: {
         place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
       },
-      time: { timezone: 'America/New_York', start: '2026-12-01T19:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T19:00:00-05:00' },
     })
   }
 

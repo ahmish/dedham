@@ -15,7 +15,7 @@ test.group('Shared meetup page', (group) => {
       intent: 'coffee',
       organiserName: 'Ahmed Abdalla',
       invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
     })
 
     const response = await fetch(`${baseUrl}/m/${meetup.linkToken}`)
@@ -44,7 +44,7 @@ test.group('Shared meetup page title', (group) => {
       intent: 'coffee',
       organiserName: 'Ahmed',
       invitees: [{ fullName: 'Sara' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
     })
     const html = await fetch(`${baseUrl}/m/${meetup.linkToken}`).then((r) => r.text())
     assert.include(html, '<title>Coffee with Ahmed and Sara · Dedham</title>')

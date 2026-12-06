@@ -10,7 +10,7 @@ async function demoMeetup() {
     intent: 'coffee',
     organiserName: 'Ahmed Abdalla',
     invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
-    time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+    time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
   })
 }
 
@@ -210,7 +210,7 @@ test.group('Claiming a name', (group) => {
       intent: 'coffee',
       organiserName: 'Ahmed Abdalla',
       invitees: [{ fullName: 'Sara Khan' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
       organiserStartingPoint: {
         place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
       },

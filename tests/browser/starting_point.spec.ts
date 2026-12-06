@@ -17,7 +17,7 @@ async function demoMeetup() {
     intent: 'coffee',
     organiserName: 'Ahmed Abdalla',
     invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
-    time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+    time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
   })
 }
 

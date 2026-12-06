@@ -38,7 +38,7 @@ async function proposedMeetup(client: ApiClient) {
     organiserStartingPoint: {
       place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
     },
-    time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+    time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
   })
   for (const [name, placeId] of [
     ['Sara Khan', 'fake-kendall-square'],
@@ -343,7 +343,7 @@ test.group("Agreeing | can't make it", (group) => {
       organiserStartingPoint: {
         place: { lat: 41.9837, lng: -71.3495, label: 'North Attleboro, MA' },
       },
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
     })
     await post(client, meetup, 'Sara Khan', 'start', { place_id: 'fake-kendall-square' })
     await rsvp(client, meetup, 'Dev Patel', 'no')
@@ -673,7 +673,7 @@ test.group('Agreeing | a guest suggests a place', (group) => {
 
     await post(client, meetup, 'Ahmed Abdalla', 'time', {
       mode: 'start',
-      start: '2026-12-01T17:00',
+      start: '2037-12-01T17:00',
     })
     const sara = await stateAs(client, meetup, 'Sara Khan')
     assert.equal(sara.proposal.venue.candidate_id, offered.candidate_id)
@@ -813,7 +813,7 @@ test.group('Agreeing | the organiser', (group) => {
       intent: 'coffee',
       organiserName: 'Ahmed Abdalla',
       invitees: [{ fullName: 'Sara Khan' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
     })
     const mcp = await assistant()
     const result = await mcp.callTool({

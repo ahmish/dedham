@@ -40,7 +40,7 @@ The page updates by itself as others respond, so you don't need to refresh.
 - **Fairness:** once everyone's in, it searches Google Places around the middle of the group and times everyone's trip by car to about ten places. The place with the shortest longest trip is proposed. Others whose longest trip is close to that one (within 15 minutes, or 30 for places matching the requested kind) can be offered instead.
 - **Privacy:** nobody sees anyone else's starting point or travel time, including the organiser and their assistant.
 - **One state, three surfaces:** the page, `GET /m/<token>/state` and the MCP tools all read the same viewer-scoped meetup state (`app/services/meetup_state.ts`).
-- **Tool explorer:** `/agent` calls each MCP tool by hand and shows the response.
+- **Tool explorer:** `/explorer` calls each MCP tool by hand and shows the response.
 
 **Design docs:** the use cases, technical design and execution plan the prototype was built from are in [docs/](docs/README.md).
 
@@ -66,7 +66,7 @@ Without a Google key the app uses a fake maps provider, with a few demo towns an
 
 Google calls are kept to each API's cheapest tier on purpose.
 
-To try the assistant side locally, open the tool explorer at `http://localhost:3333/agent`.
+To try the assistant side locally, open the tool explorer at `http://localhost:3333/explorer`.
 
 ## Tests
 

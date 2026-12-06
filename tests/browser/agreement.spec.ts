@@ -31,7 +31,7 @@ test.group('Agreeing in the browser', (group) => {
       intent: 'coffee',
       organiserName: 'Ahmed Abdalla',
       invitees: [{ fullName: 'Sara Khan' }, { fullName: 'Dev Patel' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
     })
     const url = `${baseUrl}/m/${meetup.linkToken}`
     const device = async () => {
@@ -101,7 +101,7 @@ test.group('Agreeing in the browser', (group) => {
       intent: 'dinner',
       organiserName: 'Ahmed Abdalla',
       invitees: [{ fullName: 'Sara Khan' }],
-      time: { timezone: 'America/New_York', start: '2026-12-01T19:00:00-05:00' },
+      time: { timezone: 'America/New_York', start: '2037-12-01T19:00:00-05:00' },
     })
     const url = `${baseUrl}/m/${meetup.linkToken}`
     const device = async () => {

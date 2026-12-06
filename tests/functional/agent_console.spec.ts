@@ -6,7 +6,7 @@ import Meetup from '#models/meetup'
  * The tool explorer: a hidden page for calling each MCP tool by hand.
  */
 
-const explorerUrl = '/agent'
+const explorerUrl = '/explorer'
 
 const textOf = (response: { text(): string }) =>
   response
@@ -22,7 +22,7 @@ const createArgs = {
   invitees: [{ full_name: 'Sara Khan' }, { full_name: 'Dev Patel' }],
   time: {
     timezone: 'America/New_York',
-    window: { earliest: '2026-12-01T12:00:00-05:00', latest: '2026-12-01T14:00:00-05:00' },
+    window: { earliest: '2037-12-01T12:00:00-05:00', latest: '2037-12-01T14:00:00-05:00' },
   },
 }
 

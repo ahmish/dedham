@@ -32,8 +32,8 @@ router.any('/mcp', [controllers.Mcp, 'handle']).as('mcp')
  * Tool explorer: calls each MCP tool by hand and shows the response.
  * Open like the MCP endpoint it exercises.
  */
-router.get('/agent', [controllers.AgentConsole, 'show']).as('agent_console.show')
-router.post('/agent', [controllers.AgentConsole, 'run']).as('agent_console.run')
+router.get('/explorer', [controllers.AgentConsole, 'show']).as('agent_console.show')
+router.post('/explorer', [controllers.AgentConsole, 'run']).as('agent_console.run')
 
 /**
  * The shared meetup page: one link per meetup, for every attendee.

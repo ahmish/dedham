@@ -21,7 +21,7 @@ function body(result: Awaited<ReturnType<Client['callTool']>>) {
 
 const tuesdayAfternoon = {
   timezone: 'America/New_York',
-  window: { earliest: '2026-12-01T14:00:00-05:00', latest: '2026-12-01T17:00:00-05:00' },
+  window: { earliest: '2037-12-01T14:00:00-05:00', latest: '2037-12-01T17:00:00-05:00' },
 }
 
 test.group('MCP endpoint', (group) => {
@@ -191,7 +191,7 @@ test.group('create_meetup', (group) => {
       arguments: {
         organiser_name: 'Ahmed',
         invitees: [{ full_name: 'Sara' }],
-        time: { timezone: 'America/New_York', start: '2026-12-01T16:00:00-05:00' },
+        time: { timezone: 'America/New_York', start: '2037-12-01T16:00:00-05:00' },
       },
     })
     await client.close()
@@ -203,7 +203,7 @@ test.group('create_meetup', (group) => {
     .with([
       {
         case: 'both a start time and a window',
-        time: { ...tuesdayAfternoon, start: '2026-12-01T16:00:00-05:00' },
+        time: { ...tuesdayAfternoon, start: '2037-12-01T16:00:00-05:00' },
       },
       { case: 'neither a start time nor a window', time: { timezone: 'America/New_York' } },
       {
@@ -214,7 +214,7 @@ test.group('create_meetup', (group) => {
         case: 'a window that ends before it starts',
         time: {
           timezone: 'America/New_York',
-          window: { earliest: '2026-12-01T17:00:00-05:00', latest: '2026-12-01T14:00:00-05:00' },
+          window: { earliest: '2037-12-01T17:00:00-05:00', latest: '2037-12-01T14:00:00-05:00' },
         },
       },
       { case: 'fields it does not know', time: { ...tuesdayAfternoon, mood: 'cosy' } },
