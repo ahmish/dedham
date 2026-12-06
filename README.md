@@ -42,6 +42,8 @@ The page updates by itself as others respond, so you don't need to refresh.
 - **One state, three surfaces:** the page, `GET /m/<token>/state` and the MCP tools all read the same viewer-scoped meetup state (`app/services/meetup_state.ts`).
 - **Tool explorer:** `/agent` calls each MCP tool by hand and shows the response.
 
+**Design docs:** the use cases, technical design and execution plan the prototype was built from are in [docs/](docs/README.md).
+
 **Stack:** AdonisJS 7 (TypeScript), Edge templates with Alpine.js, Postgres with PostGIS, Google Maps Platform, Japa and Playwright for tests. It runs on Render.
 
 ## Run it locally
