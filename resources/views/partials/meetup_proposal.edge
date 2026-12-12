@@ -101,7 +101,9 @@
           'data-swap': 'stay',
           class: 'meetup__comment',
           'data-saved': view.viewer.vote_comment ?? '',
-          'x-data': `commentForm('${route('meetups.venues', { token })}')`,
+          // Server data goes in data attributes, never inside the JavaScript itself.
+          'x-data': 'commentForm($el.dataset.venuesUrl)',
+          'data-venues-url': route('meetups.venues', { token }),
         })
           <input type="hidden" name="vote" value="down" />
 

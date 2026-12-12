@@ -2,7 +2,8 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import type { Page } from 'playwright'
 import env from '#start/env'
-import { createMeetup } from '#services/meetup_service'
+import Meetup from '#models/meetup'
+import { createMeetup, organiserLink } from '#services/meetup_service'
 
 /**
  * Slice 4 in a real browser: voting on the place on offer swaps the page
@@ -11,9 +12,22 @@ import { createMeetup } from '#services/meetup_service'
 
 const baseUrl = `http://${env.get('HOST')}:${env.get('PORT')}`
 
+/**
+ * Say where this person is coming from. A guest taps their name; the
+ * organiser's name can't be tapped, so they come in through their
+ * organiser link.
+ */
 async function respondAs(page: Page, url: string, name: string, query: string) {
-  await page.goto(url)
-  await page.getByRole('button', { name: `I'm ${name}` }).click()
+  if (name === 'Ahmed Abdalla') {
+    const meetup = await Meetup.query()
+      .where('link_token', url.split('/m/')[1])
+      .preload('attendees')
+      .firstOrFail()
+    await page.goto(`${baseUrl}${new URL(organiserLink(meetup)!).pathname}`)
+  } else {
+    await page.goto(url)
+    await page.getByRole('button', { name: `I'm ${name}` }).click()
+  }
   await page.getByRole('combobox', { name: 'Where are you coming from?' }).fill(query)
   await page.getByRole('option').filter({ hasText: query }).first().click()
   await page.getByRole('button', { name: 'Save' }).click()

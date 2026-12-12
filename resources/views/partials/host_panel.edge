@@ -11,7 +11,8 @@
       method: 'POST',
       'data-swap': 'stay',
       class: 'meetup__host-form',
-      'x-data': `{ mode: '${hostTime.mode}' }`,
+      'x-data': '{ mode: $el.dataset.mode }',
+      'data-mode': hostTime.mode,
     })
       <fieldset class="meetup__host-field">
         <legend class="meetup__label">New time ({{ hostTime.timezone }})</legend>

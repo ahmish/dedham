@@ -50,6 +50,8 @@ router
     router.get('/', [controllers.Meetups, 'show']).as('show')
     router.post('/me', [controllers.Meetups, 'claim']).as('claim')
     router.post('/me/forget', [controllers.Meetups, 'forget']).as('forget')
+    // The organiser's private link, from their assistant (organiser_link).
+    router.get('/organiser/:key', [controllers.Meetups, 'organiser']).as('organiser')
     router.post('/start', [controllers.Meetups, 'setStartingPoint']).as('start')
     router.post('/propose', [controllers.Meetups, 'propose']).as('propose')
     router.get('/places', [controllers.Meetups, 'suggestPlaces']).as('places')

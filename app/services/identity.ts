@@ -14,7 +14,8 @@ export function identityCookie(meetup: Meetup) {
   return `me_${meetup.id}`
 }
 
-function sameToken(given: string, expected: string): boolean {
+/** Compare secrets in constant time. */
+export function sameToken(given: string, expected: string): boolean {
   const a = Buffer.from(given)
   const b = Buffer.from(expected)
   return a.length === b.length && timingSafeEqual(a, b)

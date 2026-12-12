@@ -393,6 +393,7 @@ test.group('Meetup page | in place, without reloading', (group) => {
 
     const claimed = await Attendee.query()
       .where('meetup_id', meetup.id)
+      .where('role', 'guest')
       .whereNotNull('claim_token')
       .select('full_name')
     assert.deepEqual(

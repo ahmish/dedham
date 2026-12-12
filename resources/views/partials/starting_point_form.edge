@@ -14,7 +14,10 @@
   route: 'meetups.start',
   routeParams: { token },
   method: 'POST',
-  'x-data': `startingPoint('${route('meetups.places', { token })}', '${route('meetups.place_here', { token })}')`,
+  // Server data goes in data attributes, never inside the JavaScript itself.
+  'x-data': 'startingPoint($el.dataset.placesUrl, $el.dataset.hereUrl)',
+  'data-places-url': route('meetups.places', { token }),
+  'data-here-url': route('meetups.place_here', { token }),
   'data-saved-place': me.savedPlace ?? '',
   'data-swap': 'stay',
   class: 'meetup__form',

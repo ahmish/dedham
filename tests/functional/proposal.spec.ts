@@ -234,7 +234,12 @@ test.group('Proposing a place | when the maps provider fails', (group) => {
     page.assertTextIncludes('Try again')
 
     FakeGeoProvider.prototype.searchVenues = realSearch
-    await client.post(`/m/${meetup.linkToken}/propose`).withCsrfToken().redirects(0)
+    // Only someone in the meetup can ask to try again.
+    await client
+      .post(`/m/${meetup.linkToken}/propose`)
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(person(meetup, 'Sara Khan').id))
+      .withCsrfToken()
+      .redirects(0)
 
     assert.isAbove(await countCandidates(meetup), 2)
     const page2 = await pageAs(client, meetup)
@@ -243,7 +248,11 @@ test.group('Proposing a place | when the maps provider fails', (group) => {
 
   test('trying again before everyone is in proposes nothing', async ({ client, assert }) => {
     const meetup = await demoMeetup()
-    await client.post(`/m/${meetup.linkToken}/propose`).withCsrfToken().redirects(0)
+    await client
+      .post(`/m/${meetup.linkToken}/propose`)
+      .withEncryptedCookie(cookieFor(meetup), await claimedAs(person(meetup, 'Sara Khan').id))
+      .withCsrfToken()
+      .redirects(0)
     assert.lengthOf(await candidates(meetup), 0)
   })
 })

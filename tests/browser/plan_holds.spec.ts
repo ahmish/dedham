@@ -3,7 +3,7 @@ import testUtils from '@adonisjs/core/services/test_utils'
 import env from '#start/env'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { createMeetup } from '#services/meetup_service'
+import { organiserLink, createMeetup } from '#services/meetup_service'
 
 /**
  * Slice 5 in a real browser: the organiser's assistant moves the meetup,
@@ -79,8 +79,8 @@ test.group('The plan holds in the browser', (group) => {
     })
     const context = await browser.newContext()
     const ahmed = await context.newPage()
-    await ahmed.goto(`${baseUrl}/m/${meetup.linkToken}`)
-    await ahmed.getByRole('button', { name: "I'm Ahmed Abdalla" }).click()
+    // The organiser's name can't be tapped: they come in through their organiser link.
+    await ahmed.goto(`${baseUrl}${new URL(organiserLink(meetup)!).pathname}`)
     await ahmed.getByRole('combobox', { name: 'Where are you coming from?' }).fill('North')
     await ahmed.getByRole('option').filter({ hasText: 'North Attleboro' }).first().click()
     await ahmed.getByRole('button', { name: 'Save' }).click()

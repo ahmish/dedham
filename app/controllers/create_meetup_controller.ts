@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import { DateTime, IANAZone } from 'luxon'
-import { INTENTS, claimAttendee, createMeetup, type Intent } from '#services/meetup_service'
+import { INTENTS, createMeetup, organiserOf, type Intent } from '#services/meetup_service'
 import { rememberClaim } from '#services/identity'
 
 /**
@@ -138,9 +138,9 @@ export default class CreateMeetupController {
     })
 
     // The host is the organiser on this browser from the start.
-    const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser')!
-    const token = await claimAttendee(organiser)
-    if (token) rememberClaim(ctx, meetup, organiser, token)
+    // The organiser is claimed when the meetup is made; this browser holds it.
+    const organiser = organiserOf(meetup)
+    rememberClaim(ctx, meetup, organiser, organiser.claimToken!)
 
     return ctx.response
       .redirect()

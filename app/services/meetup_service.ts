@@ -8,7 +8,7 @@ import type Attendee from '#models/attendee'
 import VenueCandidate from '#models/venue_candidate'
 import { joinNames } from '#services/meetup_text'
 import type { ResolvedPlace } from '#services/geo/types'
-import { tryRankVenues, type RankedVenue } from '#services/proposal_service'
+import { isOver, tryRankVenues, type RankedVenue } from '#services/proposal_service'
 
 /**
  * Every trip is timed by car for now. Letting people choose how they
@@ -96,6 +96,9 @@ export async function createMeetup(input: CreateMeetupInput): Promise<Meetup> {
         role: position === 0 ? 'organiser' : 'guest',
         state: 'invited',
         position,
+        // The organiser is claimed from the start: nobody can take the name on
+        // the page; they come in through /create's browser or their organiser link.
+        ...(position === 0 ? { claimToken: newClaimToken(), claimedAt: DateTime.now() } : {}),
         ...(position === 0 && organiserStart ? startingPointColumns(organiserStart) : {}),
       }))
     )
@@ -138,7 +141,14 @@ export async function setStartingPoint(
   attendee: Attendee,
   start: StartingPoint
 ): Promise<void> {
+  // Cancelled or ended: nothing about it changes any more.
+  if (isOver(meetup)) return
   attendee.merge(startingPointColumns(start))
+  // Once confirmed, the place stands: only the starting point changes.
+  if (meetup.status === 'confirmed') {
+    await attendee.save()
+    return
+  }
   await saveAndPropose(meetup, attendee)
 }
 
@@ -149,7 +159,7 @@ export async function setStartingPoint(
  * again; once confirmed it stands, and only the RSVP changes.
  */
 export async function setRsvp(meetup: Meetup, attendee: Attendee, coming: boolean) {
-  if (attendee.role === 'organiser') return
+  if (attendee.role === 'organiser' || isOver(meetup)) return
   if (coming === (attendee.state !== 'declined')) return
   attendee.merge({
     state: !coming ? 'declined' : attendee.originLat === null ? 'invited' : 'responded',
@@ -192,11 +202,33 @@ export async function setVenuePreference(meetup: Meetup, preference: string | nu
   await proposeAgain(meetup)
 }
 
-/** Look for a place again, after the maps provider failed. */
+/**
+ * Look for a place again once everyone is in (a new venue preference).
+ * Starts the agreeing over, even on a confirmed meetup. Never on a
+ * cancelled or ended one.
+ */
 export async function proposeAgain(meetup: Meetup): Promise<void> {
-  if (!meetup.attendees.every(isIn)) return
+  if (isOver(meetup) || !meetup.attendees.every(isIn)) return
   const ranked = await tryRankVenues(meetup, meetup.attendees.filter(isComing))
   await db.transaction((trx) => saveProposal(meetup, ranked, true, trx))
+}
+
+/**
+ * "Try again" on the page: only while everyone is in but no place was
+ * found to offer for a reason other than there being none (the maps
+ * provider failed, or no search ran), exactly when the page offers it.
+ * So it can't reset a proposal, a confirmation or a cancellation, nor be
+ * used to run up maps searches. Returns whether it searched.
+ */
+export async function retryProposal(meetup: Meetup): Promise<boolean> {
+  const stuck =
+    meetup.status === 'planning' &&
+    meetup.selectedCandidateId === null &&
+    meetup.proposalProblem !== 'none_found' &&
+    meetup.attendees.every(isIn)
+  if (!stuck) return false
+  await proposeAgain(meetup)
+  return true
 }
 
 /**
@@ -340,7 +372,36 @@ function isClaimHeld(attendee: Attendee): boolean {
  * show it).
  */
 export function isClaimable(attendee: Attendee): boolean {
-  return attendee.state === 'invited' && !isClaimHeld(attendee)
+  // Never the organiser: their powers must not go to whoever taps the name.
+  return attendee.role === 'guest' && attendee.state === 'invited' && !isClaimHeld(attendee)
+}
+
+function newClaimToken(): string {
+  return randomBytes(24).toString('base64url')
+}
+
+/** The organiser's own attendee. */
+export function organiserOf(meetup: Meetup): Attendee {
+  return meetup.attendees.find((attendee) => attendee.role === 'organiser')!
+}
+
+/**
+ * The organiser's private link: opening it in any browser signs that
+ * browser in as the organiser. For the organiser's assistant to hand them;
+ * never shown to guests. Null until the organiser has a claim (see
+ * ensureOrganiserClaim).
+ */
+export function organiserLink(meetup: Meetup): string | null {
+  const token = organiserOf(meetup).claimToken
+  return token ? `${linkUrl(meetup)}/organiser/${token}` : null
+}
+
+/** Give the organiser a claim if they have none (meetups made before claims were made at creation). */
+export async function ensureOrganiserClaim(meetup: Meetup): Promise<void> {
+  const organiser = organiserOf(meetup)
+  if (organiser.claimToken) return
+  organiser.merge({ claimToken: newClaimToken(), claimedAt: DateTime.now() })
+  await organiser.save()
 }
 
 /**
@@ -350,10 +411,11 @@ export function isClaimable(attendee: Attendee): boolean {
  * can't both win.
  */
 export async function claimAttendee(attendee: Attendee): Promise<string | null> {
-  const token = randomBytes(24).toString('base64url')
+  const token = newClaimToken()
   const claimed = await db
     .from('attendees')
     .where('id', attendee.id)
+    .where('role', 'guest')
     .where('state', 'invited')
     .where((query) =>
       query.whereNull('claim_token').orWhere((lapsed) =>
@@ -372,30 +434,39 @@ export async function claimAttendee(attendee: Attendee): Promise<string | null> 
 /**
  * "Not me": the attendee is free to claim again and back to not having
  * responded (or declined), with their starting point cleared.
+ *
+ * While the meetup is being planned, someone is no longer in, so the
+ * proposal (or why there is none) no longer stands. A confirmed meetup
+ * keeps its place, and a cancelled or ended one changes in no way (the
+ * page only forgets who this browser was).
  */
-export async function releaseAttendee(attendee: Attendee): Promise<void> {
-  // Someone is no longer in, so the proposal (or why there is none) no longer stands.
-  await VenueCandidate.query().where('meetup_id', attendee.meetupId).delete()
-  await db.from('meetups').where('id', attendee.meetupId).update({
-    proposal_problem: null,
-    selected_candidate_id: null,
-    status: 'planning',
-    updated_at: new Date(),
+export async function releaseAttendee(meetup: Meetup, attendee: Attendee): Promise<void> {
+  if (isOver(meetup)) return
+  await db.transaction(async (trx) => {
+    if (meetup.status === 'planning') {
+      await VenueCandidate.query({ client: trx }).where('meetup_id', meetup.id).delete()
+      await trx.from('meetups').where('id', meetup.id).update({
+        proposal_problem: null,
+        selected_candidate_id: null,
+        updated_at: new Date(),
+      })
+      await clearVotes(meetup.id, trx)
+    }
+    attendee.useTransaction(trx)
+    attendee.merge({
+      vote: null,
+      voteComment: null,
+      claimToken: null,
+      claimedAt: null,
+      originLat: null,
+      originLng: null,
+      originLabel: null,
+      travelMode: null,
+      respondedAt: null,
+      state: 'invited',
+    })
+    await attendee.save()
   })
-  await clearVotes(attendee.meetupId)
-  attendee.merge({
-    vote: null,
-    voteComment: null,
-    claimToken: null,
-    claimedAt: null,
-    originLat: null,
-    originLng: null,
-    originLabel: null,
-    travelMode: null,
-    respondedAt: null,
-    state: 'invited',
-  })
-  await attendee.save()
 }
 
 /** "Cambridge, MA": only ever shown to the attendee it belongs to. */

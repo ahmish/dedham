@@ -14,7 +14,7 @@ This is a **prototype**, shared to get feedback on the experience. It runs at **
 
 #### Or from your AI assistant
 
-Add Dedham as a connector in your favorite agent. For example, in the Claude app go to **Settings → Connectors → Add custom connector** and paste `https://dedham-oq2p.onrender.com/mcp`. Then ask in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_. Share the link it gives you, open it yourself and tap your name. If you give the assistant your starting point instead, your name can't be tapped on the page, so you'd manage the meetup only through the assistant.
+Add Dedham as a connector in your favorite agent. For example, in the Claude app go to **Settings → Connectors → Add custom connector** and paste `https://dedham-oq2p.onrender.com/mcp`. Then ask in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_. Share the link it gives you with the people invited. The assistant also gives you your own **organiser link**: keep it to yourself, and open it to manage the meetup on the page. Nobody can claim the organiser's name on the shared page.
 
 ### As a guest
 
@@ -28,7 +28,7 @@ The page updates by itself as others respond, so you don't need to refresh.
 
 ## Prototype limits
 
-- **No sign-in.** Anyone with a meetup link can tap any name nobody has taken yet, so share links only with the people invited.
+- **No sign-in.** Anyone with a meetup link can tap any guest's name nobody has taken yet, so share links only with the people invited. The organiser's name can't be tapped: the organiser comes in through the browser that created the meetup or their organiser link.
 - **No MCP authorization.** The connector URL is open: anyone who has it can add Dedham to their assistant and create meetups. OAuth for the assistant side comes after the prototype.
 - **One device per person.** Your name stays with the browser you tapped it on. "Not me" frees it.
 - **US places only, and every trip is timed by car.** Choosing transit, walking or cycling was left out because it let people pull the place towards themselves.

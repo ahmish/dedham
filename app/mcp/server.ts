@@ -10,6 +10,8 @@ import {
   createMeetup,
   setVenuePreference,
   findMeetupById,
+  ensureOrganiserClaim,
+  organiserLink,
   type StartingPoint,
 } from '#services/meetup_service'
 import { meetupState } from '#services/meetup_state'
@@ -127,6 +129,8 @@ export function buildMcpServer(): McpServer {
         'Use it whenever they want to meet up, get together or catch up with someone, even if they only say ' +
         '"let\'s meet" or "find somewhere between us". ' +
         'Returns a shared link; give it to the organiser to post in their chat with the invitees. ' +
+        'Also returns organiser_link, private to the organiser: opening it signs them in as the organiser on the ' +
+        "page (their name can't be tapped there). Give it to the organiser only, never to guests. " +
         'The service later proposes a fair place once everyone has said where they are coming from. ' +
         'If they say what kind of place they want (Italian, spicy food, somewhere quiet), pass it as ' +
         'venue_preference.',
@@ -191,7 +195,9 @@ export function buildMcpServer(): McpServer {
       const guests = joinNames(input.invitees.map((invitee) => invitee.full_name.split(' ')[0]))
       return result({
         ...state,
-        summary: `${state.meetup.title} is set up for ${state.meetup.time_label}. Share this link with ${guests}: ${state.meetup.link_url}`,
+        summary:
+          `${state.meetup.title} is set up for ${state.meetup.time_label}. Share this link with ${guests}: ${state.meetup.link_url}. ` +
+          `Give the organiser their own link, for them only, to manage it on the page: ${state.organiser_link}`,
       })
     }
   )
@@ -210,8 +216,13 @@ export function buildMcpServer(): McpServer {
       annotations: { readOnlyHint: true },
     },
     async ({ meetup_id: meetupId }) => {
-      const meetup = await findMeetupById(meetupId)
+      let meetup = await findMeetupById(meetupId)
       if (!meetup) return failure('not_found', 'No meetup with that id.')
+      // Meetups made before organisers were claimed at creation get a link now.
+      if (!meetup.attendees.find((a) => a.role === 'organiser')?.claimToken) {
+        await ensureOrganiserClaim(meetup)
+        meetup = (await findMeetupById(meetupId))!
+      }
       return result(organiserState(meetup))
     }
   )
@@ -351,7 +362,13 @@ function overRefusal(state: ReturnType<typeof organiserState>): CallToolResult |
   return null
 }
 
+/**
+ * The meetup as the organiser sees it, with their private organiser link:
+ * opening it signs a browser in as the organiser (nobody can claim the
+ * organiser's name on the shared page). For the organiser only, never
+ * for guests.
+ */
 function organiserState(meetup: Meetup) {
   const organiser = meetup.attendees.find((attendee) => attendee.role === 'organiser') ?? null
-  return meetupState(meetup, organiser)
+  return { ...meetupState(meetup, organiser), organiser_link: organiserLink(meetup) }
 }

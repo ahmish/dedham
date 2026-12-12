@@ -4,15 +4,16 @@ import vine from '@vinejs/vine'
 import env from '#start/env'
 import type Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
-import { currentAttendee, identityCookie, rememberClaim } from '#services/identity'
+import { currentAttendee, identityCookie, rememberClaim, sameToken } from '#services/identity'
 import { joinNames, timeLabel } from '#services/meetup_text'
 import {
   claimAttendee,
   firstName,
   isClaimable,
   releaseAttendee,
+  organiserOf,
   findMeetupByToken,
-  proposeAgain,
+  retryProposal,
   cancelMeetup,
   changeTime,
   setRsvp,
@@ -149,14 +150,20 @@ function fingerprint(state: MeetupState, meetup: Meetup): string {
     )
     .digest('base64url')
     .slice(0, 8)
-  return [
-    state.meetup.phase,
-    state.meetup.time_label,
-    state.meetup.venue_preference ?? '',
-    state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
-    ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
-    forOrganiser,
-  ].join('|')
+  // A hash, so the page carries no meetup text in it (it sits in an attribute).
+  return createHash('sha256')
+    .update(
+      [
+        state.meetup.phase,
+        state.meetup.time_label,
+        state.meetup.venue_preference ?? '',
+        state.proposal?.venue.candidate_id ?? state.problem?.code ?? '',
+        ...state.attendees.map((a) => `${a.presence}:${a.vote ?? ''}`),
+        forOrganiser,
+      ].join('\u0000')
+    )
+    .digest('base64url')
+    .slice(0, 22)
 }
 
 /**
@@ -282,6 +289,22 @@ export default class MeetupsController {
   }
 
   /**
+   * The organiser's private link (see organiserLink): signs this browser
+   * in as the organiser, then shows the meetup. Anything else is not found.
+   */
+  async organiser(ctx: HttpContext) {
+    const meetup = await loadMeetup(ctx)
+    const organiser = meetup && organiserOf(meetup)
+    const key = String(ctx.params.key)
+    if (!meetup || !organiser?.claimToken || !sameToken(key, organiser.claimToken)) {
+      ctx.response.status(404)
+      return ctx.view.render('pages/errors/not_found')
+    }
+    rememberClaim(ctx, meetup, organiser, organiser.claimToken)
+    return ctx.response.redirect().toRoute('meetups.show', { token: meetup.linkToken })
+  }
+
+  /**
    * "Not you?": release the attendee this device claimed. They go back to
    * not having responded, so whoever they really are can claim them.
    */
@@ -290,7 +313,9 @@ export default class MeetupsController {
     if (!meetup) return ctx.response.notFound()
 
     const me = currentAttendee(ctx, meetup)
-    if (me) await releaseAttendee(me)
+    // The organiser only signs this browser out: the name stays theirs, and
+    // their organiser link signs them in again.
+    if (me && me.role !== 'organiser') await releaseAttendee(meetup, me)
     ctx.response.clearCookie(identityCookie(meetup))
     return answer(ctx, meetup, { me: null })
   }
@@ -335,8 +360,11 @@ export default class MeetupsController {
   async propose(ctx: HttpContext) {
     const meetup = await loadMeetup(ctx)
     if (!meetup) return ctx.response.notFound()
-    await proposeAgain(meetup)
-    return answer(ctx, meetup, { me: currentAttendee(ctx, meetup) })
+    // Only someone in the meetup, and only after a failed search (see retryProposal).
+    const me = currentAttendee(ctx, meetup)
+    if (!me) return ctx.response.forbidden()
+    await retryProposal(meetup)
+    return answer(ctx, meetup, { me })
   }
 
   /** Address suggestions for the search box. Only for someone who has picked their name. */

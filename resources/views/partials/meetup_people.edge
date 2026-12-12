@@ -31,7 +31,10 @@
       <section
         class="meetup__people"
         aria-labelledby="people-heading"
-        x-data="meetupWatch('{{ route('meetups.status', { token }) }}', '{{ fingerprint }}', {{ !editing && view.meetup.phase !== 'cancelled' && view.meetup.phase !== 'ended' }})"
+        x-data="meetupWatch($el.dataset.statusUrl, $el.dataset.fingerprint, $el.dataset.active === 'true')"
+        data-status-url="{{ route('meetups.status', { token }) }}"
+        data-fingerprint="{{ fingerprint }}"
+        data-active="{{ !editing && view.meetup.phase !== 'cancelled' && view.meetup.phase !== 'ended' }}"
       >
         <h2 id="people-heading" class="tag">Who's coming</h2>
         @if(claimError)
@@ -65,7 +68,7 @@
                     @end
                   </span>
                   <span class="meetup__state" data-state="{{ person.presence }}">
-                    {{ person.presence === 'declined' ? "Can't make it" : (person.presence === 'responded' ? 'Coming' : (person.presence === 'claimed' && !person.is_viewer ? 'Responding…' : "Hasn't responded yet")) }}
+                    {{ person.presence === 'declined' ? "Can't make it" : (person.presence === 'responded' ? 'Coming' : (person.presence === 'claimed' && !person.is_viewer && person.role !== 'organiser' ? 'Responding…' : "Hasn't responded yet")) }}
                   </span>
                 @end
               </div>
