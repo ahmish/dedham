@@ -36,6 +36,13 @@ router.get('/explorer', [controllers.AgentConsole, 'show']).as('agent_console.sh
 router.post('/explorer', [controllers.AgentConsole, 'run']).as('agent_console.run')
 
 /**
+ * Create a meetup on the web, without an assistant. The browser that
+ * creates it becomes the organiser.
+ */
+router.get('/create', [controllers.CreateMeetup, 'show']).as('create_meetup.show')
+router.post('/create', [controllers.CreateMeetup, 'store']).as('create_meetup.store')
+
+/**
  * The shared meetup page: one link per meetup, for every attendee.
  */
 router

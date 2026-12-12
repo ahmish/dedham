@@ -1,0 +1,117 @@
+@layouts.marketing({ title: 'Plan a meetup' })
+  <div class="home home--top">
+    <article class="prose-card plan">
+      <div class="pc-top">
+        <span class="pc-status mono tag">
+          <span class="dot"></span>
+          New meetup
+        </span>
+      </div>
+
+      <h1 class="pc-lead">Plan a meetup</h1>
+      <p class="pc-para plan__intro">
+        Say who's coming and when. You'll get one link to share; everyone adds where they're
+        coming from, and Dedham proposes a place that's fair for all of you.
+      </p>
+
+      {{-- Works without JavaScript; with it, the page adds invitee rows and sends your time zone. --}}
+      @form({ route: 'create_meetup.store', method: 'POST', class: 'plan__form', 'x-data': 'newMeetup', novalidate: true })
+        <input type="hidden" name="timezone" value="{{ values.timezone ?? '' }}" x-ref="timezone" />
+
+        <fieldset class="plan__group">
+          <legend class="plan__label">What is it?</legend>
+          <div class="plan__chips">
+            @each(kind in kinds)
+              <label class="plan__chip">
+                <input type="radio" name="intent" value="{{ kind.value }}" {{ values.intent === kind.value ? 'checked' : '' }} />
+                <span>{{ kind.label }}</span>
+              </label>
+            @end
+          </div>
+          @if(errors.intent)
+            <p class="plan__error" role="alert">{{ errors.intent }}</p>
+          @end
+        </fieldset>
+
+        <div class="plan__group">
+          <label class="plan__label" for="organiser_name">Your name</label>
+          <input id="organiser_name" name="organiser_name" class="field__input plan__input" autocomplete="name" maxlength="80" value="{{ values.organiser_name ?? '' }}" aria-invalid="{{ errors.organiser_name ? 'true' : 'false' }}" />
+          @if(errors.organiser_name)
+            <p class="plan__error" role="alert">{{ errors.organiser_name }}</p>
+          @end
+        </div>
+
+        <fieldset class="plan__group">
+          <legend class="plan__label">Who's invited?</legend>
+          <div class="plan__invitees" x-ref="invitees">
+            @each((name, i) in invitees)
+              <input name="invitees[]" class="field__input plan__input" maxlength="80" autocomplete="off" placeholder="{{ i === 0 ? 'Their name' : 'Another name' }}" aria-label="Invitee {{ i + 1 }}" value="{{ name }}" />
+            @end
+          </div>
+          <button type="button" class="btn btn--ghost plan__add" x-on:click="addInvitee()" x-show="canAdd" x-cloak>
+            + Add someone
+          </button>
+          @if(errors.invitees)
+            <p class="plan__error" role="alert">{{ errors.invitees }}</p>
+          @end
+        </fieldset>
+
+        <fieldset class="plan__group">
+          <legend class="plan__label">When?</legend>
+          <div class="plan__chips">
+            <label class="plan__chip">
+              <input type="radio" name="time_mode" value="start" x-model="timeMode" {{ values.time_mode === 'start' ? 'checked' : '' }} />
+              <span>A set time</span>
+            </label>
+            <label class="plan__chip">
+              <input type="radio" name="time_mode" value="window" x-model="timeMode" {{ values.time_mode === 'window' ? 'checked' : '' }} />
+              <span>A rough window</span>
+            </label>
+          </div>
+
+          <div class="plan__when" x-show="timeMode === 'start'">
+            <label class="plan__sublabel" for="start">Day and time</label>
+            <input id="start" type="datetime-local" name="start" class="field__input plan__input" value="{{ values.start ?? '' }}" />
+            @if(errors.start)
+              <p class="plan__error" role="alert">{{ errors.start }}</p>
+            @end
+          </div>
+
+          <div class="plan__when" x-show="timeMode === 'window'" x-cloak>
+            <label class="plan__sublabel" for="window_earliest">From</label>
+            <input id="window_earliest" type="datetime-local" name="window_earliest" class="field__input plan__input" value="{{ values.window_earliest ?? '' }}" />
+            <label class="plan__sublabel" for="window_latest">To</label>
+            <input id="window_latest" type="datetime-local" name="window_latest" class="field__input plan__input" value="{{ values.window_latest ?? '' }}" />
+            @if(errors.window)
+              <p class="plan__error" role="alert">{{ errors.window }}</p>
+            @end
+          </div>
+          @if(errors.time_mode)
+            <p class="plan__error" role="alert">{{ errors.time_mode }}</p>
+          @end
+        </fieldset>
+
+        <details class="plan__more" {{ values.title || values.venue_preference || errors.title || errors.venue_preference ? 'open' : '' }}>
+          <summary>More options</summary>
+          <div class="plan__group">
+            <label class="plan__label" for="venue_preference">What kind of place? <span class="plan__optional">Optional</span></label>
+            <input id="venue_preference" name="venue_preference" class="field__input plan__input" maxlength="100" placeholder="Italian, somewhere quiet…" value="{{ values.venue_preference ?? '' }}" />
+            @if(errors.venue_preference)
+              <p class="plan__error" role="alert">{{ errors.venue_preference }}</p>
+            @end
+          </div>
+          <div class="plan__group">
+            <label class="plan__label" for="title">Name it <span class="plan__optional">Optional</span></label>
+            <input id="title" name="title" class="field__input plan__input" maxlength="80" placeholder="Coffee with Sara and Dev" value="{{ values.title ?? '' }}" />
+            @if(errors.title)
+              <p class="plan__error" role="alert">{{ errors.title }}</p>
+            @end
+          </div>
+        </details>
+
+        <button type="submit" class="btn btn--primary btn--block plan__submit">Create meetup</button>
+        <p class="plan__hint">Next, you'll add where you're coming from and get the link to share.</p>
+      @end
+    </article>
+  </div>
+@end

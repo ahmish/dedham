@@ -13,6 +13,18 @@
       {{-- Only when the organiser asked for a kind of place; kept in step by swapPeople. --}}
       <p class="meetup__preference" data-preference-label {{ view.meetup.venue_preference ? '' : 'hidden' }}>{{ view.meetup.venue_preference ? 'Looking for: ' + view.meetup.venue_preference : '' }}</p>
 
+      {{-- The organiser shares the one link (Copy, or the phone's share sheet) until the meetup is over. --}}
+      @if(view.viewer && view.viewer.role === 'organiser' && view.meetup.phase !== 'cancelled' && view.meetup.phase !== 'ended')
+        <section class="plan__share" aria-labelledby="share-heading" x-data="shareLink" data-url="{{ view.meetup.link_url }}" data-title="{{ view.meetup.title }}">
+          <h2 id="share-heading" class="plan__label">{{ created ? 'Your meetup is ready. Share this link' : 'Share this link' }} with everyone invited</h2>
+          <div class="plan__share-row">
+            <input class="field__input" readonly value="{{ view.meetup.link_url }}" aria-label="Meetup link" x-on:focus="$el.select()" />
+            <button type="button" class="btn btn--primary" x-on:click="copy()" x-text="copied ? 'Copied' : 'Copy'">Copy</button>
+            <button type="button" class="btn btn--secondary" x-show="canShare" x-cloak x-on:click="share()">Share</button>
+          </div>
+        </section>
+      @end
+
       {{--
         The people section is swapped in place (see swapPeople in app.js):
         tapping a name, Change, Save and "Not me" fetch it from the server

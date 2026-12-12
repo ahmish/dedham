@@ -1636,3 +1636,158 @@ input {
   font-family: var(--mono);
   font-size: 0.8rem;
 }
+
+/*
+ * "Plan a meetup" (/create): one column, mobile first. Inputs use 16px text
+ * so phones don't zoom in on focus.
+ */
+.plan__intro {
+  margin-bottom: 4px;
+}
+.plan__form {
+  display: grid;
+  gap: 22px;
+  margin-top: 18px;
+}
+.plan__group {
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.plan__label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 0;
+}
+.plan__sublabel {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan__optional {
+  font-weight: 400;
+  color: var(--subtle);
+  margin-left: 4px;
+}
+.plan__input {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+}
+.plan__invitees {
+  display: grid;
+  gap: 8px;
+}
+.plan__add {
+  justify-self: start;
+}
+.plan__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plan__chip {
+  position: relative;
+}
+.plan__chip {
+  cursor: pointer;
+}
+/* Hidden but focusable; the label around it takes the tap. */
+.plan__chip input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  pointer-events: none;
+}
+.plan__chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  font-size: 14px;
+  color: var(--ink-2);
+  background: var(--field);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.plan__chip input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--card);
+}
+.plan__chip input:focus-visible + span {
+  box-shadow: 0 0 0 3px var(--ring);
+}
+.plan__when {
+  display: grid;
+  gap: 6px;
+}
+.plan__more summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--muted);
+}
+.plan__more[open] {
+  display: grid;
+  gap: 16px;
+}
+.plan__error {
+  margin: 0;
+  font-size: 13px;
+  color: #b42318;
+}
+:root[data-theme='dark'] .plan__error {
+  color: #f97066;
+}
+.plan__hint {
+  margin: -10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+}
+.plan__share {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 4px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+}
+.plan__share-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* The link takes its own line on a phone, with the buttons under it. */
+.plan__share-row .field__input {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 14px;
+}
+.plan__share-row .btn {
+  flex: 0 0 auto;
+}
+
+/* Landing page: "Get started" opens /create. */
+.landing__cta {
+  display: flex;
+  margin: 14px 0 10px;
+}
+.landing__start {
+  height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+@media (max-width: 480px) {
+  .landing__start {
+    flex: 1;
+  }
+}

@@ -9,6 +9,8 @@ export type ScannedRoutes = {
     'mcp': { paramsTuple?: []; params?: {} }
     'agent_console.show': { paramsTuple?: []; params?: {} }
     'agent_console.run': { paramsTuple?: []; params?: {} }
+    'create_meetup.show': { paramsTuple?: []; params?: {} }
+    'create_meetup.store': { paramsTuple?: []; params?: {} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -31,6 +33,7 @@ export type ScannedRoutes = {
     'health': { paramsTuple?: []; params?: {} }
     'mcp': { paramsTuple?: []; params?: {} }
     'agent_console.show': { paramsTuple?: []; params?: {} }
+    'create_meetup.show': { paramsTuple?: []; params?: {} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -43,6 +46,7 @@ export type ScannedRoutes = {
     'health': { paramsTuple?: []; params?: {} }
     'mcp': { paramsTuple?: []; params?: {} }
     'agent_console.show': { paramsTuple?: []; params?: {} }
+    'create_meetup.show': { paramsTuple?: []; params?: {} }
     'meetups.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.places': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.place_here': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
@@ -56,6 +60,7 @@ export type ScannedRoutes = {
   POST: {
     'mcp': { paramsTuple?: []; params?: {} }
     'agent_console.run': { paramsTuple?: []; params?: {} }
+    'create_meetup.store': { paramsTuple?: []; params?: {} }
     'meetups.claim': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.forget': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'meetups.start': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }

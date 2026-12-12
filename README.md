@@ -1,6 +1,6 @@
 # Dedham
 
-Plan an in-person get-together from a chat with your AI assistant, and meet somewhere fair for everyone.
+Plan an in-person get-together on the web or from a chat with your AI assistant, and meet somewhere fair for everyone.
 
 This is a **prototype**, shared to get feedback on the experience. It runs at **https://dedham-oq2p.onrender.com**.
 
@@ -8,11 +8,13 @@ This is a **prototype**, shared to get feedback on the experience. It runs at **
 
 ### As the organiser
 
-1. Add Dedham to your assistant. The easiest way is the **Add Dedham to your assistant** button on [the home page](https://dedham-oq2p.onrender.com): it shows the steps for Claude, ChatGPT, Claude Code, Cursor, VS Code and more. Or do it by hand in your favorite agent. For example, in the Claude app go to **Settings → Connectors → Add custom connector** and paste `https://dedham-oq2p.onrender.com/mcp`.
-2. Ask for a meetup in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_ or _"Set up breakfast with Efe on Friday at 8"_. If you say what kind of place you want, the assistant passes it along.
-3. Share the link it gives you in your group chat.
-4. Open the link yourself, tap your name and add where you're starting from. If you'd rather tell the assistant your starting point, that works too, but then your name can't be tapped on the page, so you'd manage the meetup only through the assistant.
-5. Once everyone's in, you see what each guest thinks of the proposed place. You can confirm it, offer another place, change the time or cancel. You can do this on the page, or ask your assistant.
+1. Open [the home page](https://dedham-oq2p.onrender.com) and tap **Get started**, on your phone or computer. Say what it is, who's invited and when.
+2. You land on the meetup page as its organiser. Add where you're starting from, then share the link in your group chat with the **Copy** or **Share** button.
+3. Once everyone's in, you see what each guest thinks of the proposed place. You can confirm it, offer another place, change the time or cancel.
+
+#### Or from your AI assistant
+
+Add Dedham as a connector in your favorite agent. For example, in the Claude app go to **Settings → Connectors → Add custom connector** and paste `https://dedham-oq2p.onrender.com/mcp`. Then ask in your own words: _"Plan coffee with Sara and Dev next Tuesday afternoon"_. Share the link it gives you, open it yourself and tap your name. If you give the assistant your starting point instead, your name can't be tapped on the page, so you'd manage the meetup only through the assistant.
 
 ### As a guest
 

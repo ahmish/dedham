@@ -14,26 +14,20 @@
       </h1>
 
       <p class="pc-para">
-        Tell your AI assistant who you're meeting. Everyone gets one link, says where they're
-        coming from, and Dedham proposes a spot that's a similar trip for all of you.
+        Say who you're meeting and when. Everyone gets one link, says where they're coming from,
+        and Dedham proposes a spot that's a similar trip for all of you.
       </p>
 
-      {{-- One button with the install steps for whichever assistant you use (install.apicommons.org). --}}
-      <div class="landing__install">
-        <mcp-install-button
-          config="{{ mcpInstallConfig }}"
-          label="Add Dedham to your assistant"
-          color="#0a0a0b"
-          clients="claude-ai,claude-desktop,chatgpt,claude-code,cursor,vscode"
-        ></mcp-install-button>
+      <div class="landing__cta">
+        <a href="{{ route('create_meetup.show') }}" class="btn btn--primary landing__start">Get started</a>
       </div>
 
       <section class="landing__steps" aria-labelledby="how-heading">
         <h2 id="how-heading" class="tag">How it works</h2>
         <ol class="landing__list">
           <li>
-            <span class="landing__step">Ask your assistant to plan it</span>
-            <span class="landing__detail">"Plan lunch with Sara and Dev next Tuesday."</span>
+            <span class="landing__step">Say who and when</span>
+            <span class="landing__detail">On your phone or computer, in under a minute.</span>
           </li>
           <li>
             <span class="landing__step">Share one link</span>
@@ -57,5 +51,4 @@
       </p>
     </article>
   </div>
-  <script src="https://install.apicommons.org/button.js" async></script>
 @end

@@ -321,13 +321,16 @@ function claimCutoff(): DateTime {
   return DateTime.now().minus({ minutes: CLAIM_HOLD_MINUTES })
 }
 
-/** Someone has claimed this attendee recently, and they haven't answered yet. */
+/**
+ * Someone has claimed this attendee and still holds it: a guest's claim
+ * lapses after CLAIM_HOLD_MINUTES without an answer, the organiser's
+ * never does (the organiser's powers must not pass to whoever taps the
+ * name later).
+ */
 function isClaimHeld(attendee: Attendee): boolean {
-  return (
-    attendee.claimToken !== null &&
-    attendee.claimedAt !== null &&
-    attendee.claimedAt > claimCutoff()
-  )
+  if (attendee.claimToken === null) return false
+  if (attendee.role === 'organiser') return true
+  return attendee.claimedAt !== null && attendee.claimedAt > claimCutoff()
 }
 
 /**
@@ -353,10 +356,14 @@ export async function claimAttendee(attendee: Attendee): Promise<string | null> 
     .where('id', attendee.id)
     .where('state', 'invited')
     .where((query) =>
-      query
-        .whereNull('claim_token')
-        .orWhereNull('claimed_at')
-        .orWhere('claimed_at', '<', claimCutoff().toJSDate())
+      query.whereNull('claim_token').orWhere((lapsed) =>
+        // Only a guest's claim lapses (see isClaimHeld).
+        lapsed
+          .where('role', 'guest')
+          .where((old) =>
+            old.whereNull('claimed_at').orWhere('claimed_at', '<', claimCutoff().toJSDate())
+          )
+      )
     )
     .update({ claim_token: token, claimed_at: new Date(), updated_at: new Date() }, ['id'])
   return claimed.length === 1 ? token : null

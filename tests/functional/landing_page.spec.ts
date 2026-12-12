@@ -16,17 +16,15 @@ test.group('Landing page', () => {
     assert.include(html, 'href="https://github.com/ahmish/dedham"')
   })
 
-  test('step 1 has an install button that adds Dedham to any assistant', async ({ assert }) => {
+  test('"Get started" opens the page for planning a meetup on the web', async ({ assert }) => {
     const html = await fetch(`${baseUrl}/`).then((r) => r.text())
 
-    assert.include(html, '<script src="https://install.apicommons.org/button.js" async></script>')
-    assert.include(html, 'label="Add Dedham to your assistant"')
-    const config = html.match(/<mcp-install-button\s+config="([^"]+)"/)?.[1]
-    assert.isDefined(config)
-    // The button's own server shape, base64url-encoded: the open /mcp endpoint.
-    const server = JSON.parse(Buffer.from(config!, 'base64url').toString())
-    assert.equal(server.name, 'dedham')
-    assert.deepEqual(server.remote, { type: 'http', url: `${env.get('APP_URL')}/mcp` })
+    assert.match(
+      html,
+      /<a href="\/create" class="btn btn--primary landing__start">Get started<\/a>/
+    )
+    assert.notInclude(html, 'mcp-install-button')
+    assert.notInclude(html, 'install.apicommons.org')
   })
 
   test('carries no starter-kit branding', async ({ assert }) => {

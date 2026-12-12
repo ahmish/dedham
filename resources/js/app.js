@@ -395,4 +395,70 @@ Alpine.data('meetupWatch', function (statusUrl, fingerprint, active) {
   }
 })
 
+/**
+ * The "Plan a meetup" form (/create): sends the browser's time zone, adds
+ * invitee rows, and shows the fields for a set time or a rough window.
+ * Without JavaScript the form still works (two invitee rows, both time
+ * fields, the server's default time zone).
+ */
+Alpine.data('newMeetup', function () {
+  return {
+    timeMode: 'start',
+    count: 0,
+    max: 24,
+    get canAdd() {
+      return this.count < this.max
+    },
+    init() {
+      this.timeMode = this.$el.querySelector('input[name=time_mode]:checked')?.value ?? 'start'
+      this.count = this.$refs.invitees.querySelectorAll('input').length
+      if (!this.$refs.timezone.value) {
+        this.$refs.timezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+      }
+    },
+    addInvitee() {
+      const rows = this.$refs.invitees.querySelectorAll('input')
+      const row = rows[rows.length - 1].cloneNode()
+      row.value = ''
+      row.placeholder = 'Another name'
+      row.setAttribute('aria-label', `Invitee ${rows.length + 1}`)
+      this.$refs.invitees.appendChild(row)
+      this.count = rows.length + 1
+      row.focus()
+    },
+  }
+})
+
+/** The organiser's "Share this link" box: copy it, or open the phone's share sheet. */
+Alpine.data('shareLink', function () {
+  return {
+    url: '',
+    title: '',
+    copied: false,
+    canShare: typeof navigator.share === 'function',
+    init() {
+      // Read once here: in the methods below, $el is the button that was tapped.
+      this.url = this.$el.dataset.url
+      this.title = this.$el.dataset.title
+    },
+    async copy() {
+      try {
+        await navigator.clipboard.writeText(this.url)
+      } catch {
+        this.$root.querySelector('input').select()
+        document.execCommand('copy')
+      }
+      this.copied = true
+      setTimeout(() => (this.copied = false), 2000)
+    },
+    async share() {
+      try {
+        await navigator.share({ title: this.title, url: this.url })
+      } catch {
+        // Closing the share sheet is not an error.
+      }
+    },
+  }
+})
+
 Alpine.start()

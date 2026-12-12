@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import vine from '@vinejs/vine'
 import env from '#start/env'
 import type Meetup from '#models/meetup'
 import type Attendee from '#models/attendee'
+import { currentAttendee, identityCookie, rememberClaim } from '#services/identity'
 import { joinNames, timeLabel } from '#services/meetup_text'
 import {
   claimAttendee,
@@ -72,31 +72,6 @@ const startingPointValidator = vine.compile(
     keep_saved_place: vine.boolean().optional(),
   })
 )
-
-/**
- * The prototype has no verification: an attendee taps their name and
- * that claims them for this device. The claim token is stored on the
- * attendee and in the device's cookie (one cookie per meetup), so nobody
- * else can take that name until this device says "Not me".
- */
-function identityCookie(meetup: Meetup) {
-  return `me_${meetup.id}`
-}
-
-function sameToken(given: string, expected: string): boolean {
-  const a = Buffer.from(given)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
-function currentAttendee({ request }: HttpContext, meetup: Meetup): Attendee | null {
-  const value = request.encryptedCookie(identityCookie(meetup))
-  if (typeof value !== 'string') return null
-  const [attendeeId, token] = value.split('.')
-  const attendee = meetup.attendees.find((candidate) => candidate.id === attendeeId)
-  if (!attendee?.claimToken || !token || !sameToken(token, attendee.claimToken)) return null
-  return attendee
-}
 
 async function loadMeetup({ params }: HttpContext): Promise<Meetup | null> {
   return findMeetupByToken(String(params.token))
@@ -266,7 +241,11 @@ export default class MeetupsController {
       notice: ctx.session.flashMessages.get('notice'),
     })
     if (wantsPeopleFragment(ctx)) return ctx.view.render('partials/meetup_people', data)
-    return ctx.view.render('pages/meetup', data)
+    // Just made on /create: the share box says so.
+    return ctx.view.render('pages/meetup', {
+      ...data,
+      created: ctx.request.input('created') === '1',
+    })
   }
 
   /** "That's me": claim an attendee for this device, if nobody else has. */
@@ -298,11 +277,7 @@ export default class MeetupsController {
       })
     }
 
-    ctx.response.encryptedCookie(identityCookie(meetup), `${attendee.id}.${token}`, {
-      maxAge: '90d',
-      httpOnly: true,
-      sameSite: 'lax',
-    })
+    rememberClaim(ctx, meetup, attendee, token)
     return answer(ctx, meetup, { me: attendee })
   }
 
